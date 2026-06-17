@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Backup</title>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <div class="dashboard">
+    <div class="sidebar">
+      <h3>Academic System</h3>
+      <a class="" href="dashboard.html">Dashboard</a>
+      <a class="" href="users.html">Users</a>
+      <a class="" href="classes.html">Classes</a>
+      <a class="" href="timetable.html">Timetable</a>
+      <a class="" href="fees.html">Fees</a>
+      <a class="" href="exams.html">Exams schedule</a>
+      <a class="" href="reports.html">Reports</a>
+      <a class="" href="announcements.html">Announcements</a>
+      <a class="" href="parent-linking.html">Parent Linking</a>
+      <a class="" href="registrations.html">Registrations</a>
+      <a class="active" href="backup.html">Backup</a>
+      <a href="../profile.html">Profile</a>
+      <a class="logout-link" href="../index.html" onclick="localStorage.clear()">Logout</a>
+    </div>
+
+    <div class="main-content">
+      <div class="top-bar">
+        <h2>Backup</h2>
+        <span class="top-user" id="userName"></span>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card"><h3>Today's Summary</h3><div class="number">24</div></div>
+        <div class="stat-card"><h3>Pending Tasks</h3><div class="number">8</div></div>
+        <div class="stat-card"><h3>Updated Records</h3><div class="number">16</div></div>
+        <div class="stat-card"><h3>Announcements</h3><div class="number">5</div></div>
+      </div>
+
+      <div class="card">
+        <h3>Backup Workspace</h3>
+        <p class="pill">Professional white-blue interface ready for integration.</p>
+      </div>
+
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Details</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Backup Plan</td>
+              <td>Primary module configured successfully</td>
+              <td><span class="pill">Ready</span></td>
+            </tr>
+            <tr>
+              <td>Data Sync</td>
+              <td>Waiting for API mapping extension</td>
+              <td><span class="pill">Pending</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const user = JSON.parse(localStorage.getItem('user'));
+    if (!user || user.role !== 'admin') {
+      window.location.href = '../index.html';
+    } else {
+      document.getElementById('userName').innerText = user.full_name;
+    }
+  </script>
+</body>
+</html>
+
+

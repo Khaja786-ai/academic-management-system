@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Faculty Timetable</title>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <div class="dashboard">
+    <div class="sidebar">
+      <h3>Academic System</h3>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="attendance.html">Attendance</a>
+      <a href="grades.html">Marks Entry</a>
+      <a href="assignments.html">Assignments</a>
+      <a href="class-roster.html">Class Roster</a>
+      <a href="announcements.html">Announcements</a>
+      <a href="reports.html">Reports</a>
+      <a class="active" href="timetable.html">Timetable</a>
+      <a href="../profile.html">Profile</a>
+      <a class="logout-link" href="../index.html" onclick="localStorage.clear()">Logout</a>
+    </div>
+
+    <div class="main-content">
+      <div class="top-bar">
+        <h2 class="page-title">Timetable</h2>
+        <div class="user-info"><span class="user-name" id="userName"></span></div>
+      </div>
+
+      <div class="content-area">
+        <div class="table-container">
+          <table style="width:100%;border-collapse:collapse">
+            <thead>
+              <tr style="background:#f0f0f0">
+                <th style="padding:10px;border:1px solid #ddd;text-align:left">Day</th>
+                <th style="padding:10px;border:1px solid #ddd;text-align:left">Time</th>
+                <th style="padding:10px;border:1px solid #ddd;text-align:left">Class</th>
+                <th style="padding:10px;border:1px solid #ddd;text-align:left">Subject</th>
+                <th style="padding:10px;border:1px solid #ddd;text-align:left">Room</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"><tr><td colspan="5" style="padding:20px;text-align:center">Loading...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const api = 'http://localhost:5000';
+    const user = JSON.parse(localStorage.getItem('user'));
+    if (!user || user.role !== 'faculty') location.href = '../index.html';
+    document.getElementById('userName').innerText = user.full_name || 'Faculty';
+
+    function toArray(d){ return Array.isArray(d) ? d : ((d && d.value) || []); }
+
+    async function getFacultyRow() {
+      const data = await fetch(api + '/api/faculty').then(r => r.json());
+      const rows = toArray(data);
+      return rows.find(x => String(x.user_id) === String(user.id)) || null;
+    }
+
+    async function loadData(){
+      try {
+        const faculty = await getFacultyRow();
+        if (!faculty) {
+          document.getElementById('tbody').innerHTML = '<tr><td colspan="5" style="padding:20px;text-align:center">Faculty profile not found</td></tr>';
+          return;
+        }
+        const timetableD = await fetch(api + '/api/timetable').then(r => r.json());
+        const rows = toArray(timetableD).filter(x => String(x.faculty_id) === String(faculty.id));
+        const order = { Monday:1, Tuesday:2, Wednesday:3, Thursday:4, Friday:5, Saturday:6, Sunday:7 };
+        rows.sort((a,b) => (order[a.day_of_week] || 99) - (order[b.day_of_week] || 99) || String(a.start_time).localeCompare(String(b.start_time)));
+        const tbody = document.getElementById('tbody');
+        if (!rows.length) {
+          tbody.innerHTML = '<tr><td colspan="5" style="padding:20px;text-align:center">No timetable entries found</td></tr>';
+          return;
+        }
+        tbody.innerHTML = rows.map(x => `<tr><td style="padding:10px;border:1px solid #ddd">${x.day_of_week || '-'}</td><td style="padding:10px;border:1px solid #ddd">${(x.start_time || '').slice(0,5)} - ${(x.end_time || '').slice(0,5)}</td><td style="padding:10px;border:1px solid #ddd">${x.class_name || '-'}</td><td style="padding:10px;border:1px solid #ddd">${x.subject_name || '-'}</td><td style="padding:10px;border:1px solid #ddd">${x.room_number || '-'}</td></tr>`).join('');
+      } catch (e) {
+        document.getElementById('tbody').innerHTML = '<tr><td colspan="5" style="padding:20px;text-align:center;color:#dc2626">Unable to load timetable</td></tr>';
+      }
+    }
+
+    loadData();
+  </script>
+</body>
+</html>
+

@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Faculty Assignments</title>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <div class="dashboard">
+    <div class="sidebar">
+      <h3>Academic System</h3>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="attendance.html">Attendance</a>
+      <a href="grades.html">Marks Entry</a>
+      <a class="active" href="assignments.html">Assignments</a>
+      <a href="class-roster.html">Class Roster</a>
+      <a href="announcements.html">Announcements</a>
+      <a href="reports.html">Reports</a>
+      <a href="timetable.html">Timetable</a>
+      <a href="../profile.html">Profile</a>
+      <a class="logout-link" href="../index.html" onclick="localStorage.clear()">Logout</a>
+    </div>
+
+    <div class="main-content">
+      <div class="top-bar">
+        <h2 class="page-title">Assignments</h2>
+        <div class="user-info"><span class="user-name" id="userName"></span></div>
+      </div>
+
+      <div class="content-area">
+        <div class="form-card" style="margin-bottom:14px">
+          <h3 style="margin-bottom:10px">Create Assignment</h3>
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">
+            <div><label>Subject</label><select id="subject_id" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px"></select></div>
+            <div><label>Title</label><input type="text" id="title" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px" /></div>
+            <div><label>Due Date</label><input type="date" id="due_date" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px" /></div>
+            <div><label>Total Marks</label><input type="number" id="total_marks" min="1" value="100" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px" /></div>
+            <div><label>Assignment PDF</label><input type="file" id="attachment_pdf" accept="application/pdf" style="width:100%;padding:6px;border:1px solid #ddd;border-radius:6px" /></div>
+            <div style="grid-column:span 4"><label>Description</label><textarea id="description" rows="3" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px"></textarea></div>
+          </div>
+          <div style="margin-top:10px"><button onclick="saveAssignment()" style="padding:10px 14px;border:none;border-radius:6px;background:#2563EB;color:#fff;cursor:pointer">Submit Assignment</button></div>
+          <div id="msg" style="margin-top:10px;font-size:13px"></div>
+        </div>
+
+        <input type="file" id="update_pdf_input" accept="application/pdf" style="display:none" />
+
+        <div class="table-container">
+          <table style="width:100%;border-collapse:collapse">
+            <thead><tr style="background:#f0f0f0"><th style="padding:10px;border:1px solid #ddd;text-align:left">Title</th><th style="padding:10px;border:1px solid #ddd;text-align:left">Subject</th><th style="padding:10px;border:1px solid #ddd;text-align:left">Due Date</th><th style="padding:10px;border:1px solid #ddd;text-align:left">Marks</th><th style="padding:10px;border:1px solid #ddd;text-align:left">PDF</th><th style="padding:10px;border:1px solid #ddd;text-align:left">Created</th><th style="padding:10px;border:1px solid #ddd;text-align:left">Actions</th></tr></thead>
+            <tbody id="tbody"><tr><td colspan="7" style="padding:20px;text-align:center">Loading...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const api = 'http://localhost:5000';
+    const user = JSON.parse(localStorage.getItem('user'));
+    if (!user || user.role !== 'faculty') location.href = '../index.html';
+    document.getElementById('userName').innerText = user.full_name || 'Faculty';
+
+    let faculty = null;
+    let subjects = [];
+    let assignmentRows = [];
+    let pendingUpdateAssignmentId = null;
+
+    function toArray(d){ return Array.isArray(d) ? d : ((d && d.value) || []); }
+    function show(m,c){ const el=document.getElementById('msg'); el.style.color=c||'#111'; el.innerText=m||''; }
+
+    async function fileToDataUrl(file){
+      return await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Unable to read file'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function uploadAssignmentPdf(file){
+      const contentBase64 = await fileToDataUrl(file);
+      const payload = { fileName: file.name, contentBase64 };
+      const res = await fetch(api + '/api/assignments/upload-pdf', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      }).then(r => r.json());
+      if (!res.success || !res.url) {
+        throw new Error(res.message || 'PDF upload failed');
+      }
+      return res.url;
+    }
+
+    async function bootstrap(){
+      try {
+        const [facultyD, subjectsD] = await Promise.all([
+          fetch(api + '/api/faculty').then(r => r.json()),
+          fetch(api + '/api/subjects').then(r => r.json())
+        ]);
+        faculty = toArray(facultyD).find(x => String(x.user_id) === String(user.id)) || null;
+        if (!faculty) {
+          show('Faculty profile not found', '#dc2626');
+          return;
+        }
+        subjects = toArray(subjectsD).filter(x => String(x.faculty_id) === String(faculty.id));
+        document.getElementById('subject_id').innerHTML = subjects.length ? subjects.map(s => `<option value="${s.id}">${s.subject_name || '-'} (${s.subject_code || '-'})</option>`).join('') : '<option value="">No assigned subjects</option>';
+        await loadTable();
+      } catch (e) {
+        show('Unable to load assignments page', '#dc2626');
+      }
+    }
+
+    async function saveAssignment(){
+      let attachmentUrl = null;
+      const fileInput = document.getElementById('attachment_pdf');
+      const file = fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
+      if (file) {
+        if (!String(file.name).toLowerCase().endsWith('.pdf')) {
+          show('Please upload a PDF file only', '#dc2626');
+          return;
+        }
+        try {
+          attachmentUrl = await uploadAssignmentPdf(file);
+        } catch (e) {
+          show(e.message || 'Unable to upload PDF', '#dc2626');
+          return;
+        }
+      }
+
+      const payload = {
+        subject_id: Number(document.getElementById('subject_id').value),
+        faculty_id: faculty ? Number(faculty.id) : null,
+        title: document.getElementById('title').value.trim(),
+        description: document.getElementById('description').value.trim() || null,
+        due_date: document.getElementById('due_date').value || null,
+        total_marks: Number(document.getElementById('total_marks').value) || 100,
+        attachment_url: attachmentUrl
+      };
+      if (!payload.subject_id || !payload.faculty_id || !payload.title) {
+        show('Please fill subject and title', '#dc2626');
+        return;
+      }
+      try {
+        const res = await fetch(api + '/api/assignments', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) }).then(r => r.json());
+        if (!res.success && !res.id) {
+          show(res.message || 'Unable to save assignment', '#dc2626');
+          return;
+        }
+        show('Assignment created', '#15803d');
+        document.getElementById('title').value = '';
+        document.getElementById('description').value = '';
+        document.getElementById('due_date').value = '';
+        document.getElementById('attachment_pdf').value = '';
+        await loadTable();
+      } catch (e) {
+        show('Unable to save assignment', '#dc2626');
+      }
+    }
+
+    function requestPdfUpdate(id){
+      pendingUpdateAssignmentId = id;
+      const el = document.getElementById('update_pdf_input');
+      el.value = '';
+      el.click();
+    }
+
+    async function applyPdfUpdate(file){
+      if (!pendingUpdateAssignmentId) return;
+      const row = assignmentRows.find(x => String(x.id) === String(pendingUpdateAssignmentId));
+      if (!row) {
+        show('Assignment not found', '#dc2626');
+        pendingUpdateAssignmentId = null;
+        return;
+      }
+
+      if (!String(file.name).toLowerCase().endsWith('.pdf')) {
+        show('Please upload a PDF file only', '#dc2626');
+        pendingUpdateAssignmentId = null;
+        return;
+      }
+
+      try {
+        const attachmentUrl = await uploadAssignmentPdf(file);
+        const payload = {
+          subject_id: Number(row.subject_id),
+          faculty_id: faculty ? Number(faculty.id) : (row.faculty_id ? Number(row.faculty_id) : null),
+          title: row.title,
+          description: row.description || null,
+          due_date: row.due_date || null,
+          total_marks: Number(row.total_marks) || null,
+          attachment_url: attachmentUrl
+        };
+
+        const res = await fetch(api + '/api/assignments/' + row.id, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }).then(r => r.json());
+
+        if (!res.success) {
+          show(res.message || 'Unable to update assignment PDF', '#dc2626');
+          pendingUpdateAssignmentId = null;
+          return;
+        }
+
+        show('Assignment PDF updated', '#15803d');
+        pendingUpdateAssignmentId = null;
+        await loadTable();
+      } catch (e) {
+        show(e.message || 'Unable to update assignment PDF', '#dc2626');
+        pendingUpdateAssignmentId = null;
+      }
+    }
+
+    async function loadTable(){
+      const tbody = document.getElementById('tbody');
+      try {
+        const data = await fetch(api + '/api/assignments').then(r => r.json());
+        assignmentRows = toArray(data).filter(x => String(x.faculty_id) === String(faculty.id)).sort((a,b) => String(b.created_at).localeCompare(String(a.created_at)));
+        if (!assignmentRows.length) {
+          tbody.innerHTML = '<tr><td colspan="7" style="padding:20px;text-align:center">No assignments found</td></tr>';
+          return;
+        }
+        tbody.innerHTML = assignmentRows.map(x => `<tr><td style="padding:10px;border:1px solid #ddd">${x.title || '-'}</td><td style="padding:10px;border:1px solid #ddd">${x.subject_name || '-'}</td><td style="padding:10px;border:1px solid #ddd">${(x.due_date || '').slice(0,10) || '-'}</td><td style="padding:10px;border:1px solid #ddd">${x.total_marks || 0}</td><td style="padding:10px;border:1px solid #ddd">${x.attachment_url ? `<a href="${api}${x.attachment_url}" target="_blank">View PDF</a>` : '-'}</td><td style="padding:10px;border:1px solid #ddd">${(x.created_at || '').slice(0,10) || '-'}</td><td style="padding:10px;border:1px solid #ddd"><button onclick="requestPdfUpdate(${x.id})" style="background:#2563EB;color:#fff;border:none;border-radius:4px;padding:6px 10px;cursor:pointer">Update PDF</button></td></tr>`).join('');
+      } catch (e) {
+        tbody.innerHTML = '<tr><td colspan="7" style="padding:20px;text-align:center;color:#dc2626">Unable to load assignments</td></tr>';
+      }
+    }
+
+    document.getElementById('update_pdf_input').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0] ? e.target.files[0] : null;
+      if (!file) return;
+      await applyPdfUpdate(file);
+    });
+
+    bootstrap();
+  </script>
+</body>
+</html>
+

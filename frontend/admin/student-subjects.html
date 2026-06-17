@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Subject Assignment</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <div class="dashboard">
+    <div class="sidebar">
+      <h3>Academic System</h3>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="users.html">Users</a>
+      <a href="classes.html">Classes</a>
+      <a href="subjects.html">Subjects</a>
+      <a href="timetable.html">Timetable</a>
+      <a class="active" href="student-subjects.html">Student Subjects</a>
+      <a href="fees.html">Fees</a>
+      <a href="exams.html">Exams schedule</a>
+      <a href="reports.html">Reports</a>
+      <a href="announcements.html">Announcements</a>
+      <a href="parent-linking.html">Parent Linking</a>
+      <a href="registrations.html">Registrations</a>
+      <a href="backup.html">Backup</a>
+      <a href="../profile.html">Profile</a>
+      <a class="logout-link" href="../index.html" onclick="localStorage.clear()">Logout</a>
+    </div>
+
+    <div class="main-content">
+      <div class="top-bar">
+        <h2 class="page-title">Subject Assignment</h2>
+        <div class="user-info">
+          <span class="user-name" id="userName"></span>
+          
+        </div>
+      </div>
+
+      <div class="content-area">
+        <div class="form-card">
+          <h3>Direct Subject Assignment</h3>
+          <div style="margin-bottom:15px">
+            <input type="text" id="searchBox" placeholder="Search student name..." style="width:300px;padding:8px;border:1px solid #ddd;border-radius:4px;">
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:15px">
+            <div>
+              <label>Student:</label>
+              <select id="studentId" required style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px">
+                <option value="">Select Student</option>
+              </select>
+            </div>
+            <div>
+              <label>Subject:</label>
+              <select id="subjectId" required style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px">
+                <option value="">Select Subject</option>
+              </select>
+            </div>
+            <div>
+              <label>Semester/Year:</label>
+              <input type="text" id="semester" placeholder="e.g., Sem 1" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px">
+            </div>
+          </div>
+
+          <button onclick="saveAssignment()" class="btn" style="background-color:#2563EB;color:white;padding:10px 20px;border:none;border-radius:4px;cursor:pointer">Assign Subject</button>
+          <span id="msg" style="margin-left:10px;font-weight:bold"></span>
+        </div>
+
+        <div class="table-container" style="margin-top:30px">
+          <h3>Assigned Subjects</h3>
+          <table style="width:100%;border-collapse:collapse">
+            <thead>
+              <tr style="background-color:#f0f0f0">
+                <th style="padding:12px;border:1px solid #ddd;text-align:left">Student</th>
+                <th style="padding:12px;border:1px solid #ddd;text-align:left">Class</th>
+                <th style="padding:12px;border:1px solid #ddd;text-align:left">Subject</th>
+                <th style="padding:12px;border:1px solid #ddd;text-align:left">Semester</th>
+                <th style="padding:12px;border:1px solid #ddd;text-align:left">Status</th>
+                <th style="padding:12px;border:1px solid #ddd;text-align:left">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="table" style="font-size:14px">
+              <tr><td colspan="6" style="padding:20px;text-align:center">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const api = 'http://localhost:5000';
+    const user = JSON.parse(localStorage.getItem('user'));
+    if(!user || user.role !== 'admin') {
+      location.href = '../index.html';
+    }
+    document.getElementById('userName').innerText = user.full_name;
+
+    const authHeaders = { 'x-user-id': String(user.id) };
+
+    function logout() {
+      localStorage.clear();
+      location.href = '../index.html';
+    }
+
+    let all = [];
+    let students = [];
+    let subjects = [];
+    let classes = [];
+    let editId = null;
+
+    function show(type, message) {
+      const el = document.getElementById('msg');
+      el.innerText = message;
+      el.style.color = type === 'err' ? 'red' : 'green';
+      setTimeout(() => {
+        el.innerText = '';
+      }, 4500);
+    }
+
+    function toArray(data) {
+      if(Array.isArray(data)) return data;
+      if(data && Array.isArray(data.value)) return data.value;
+      return [];
+    }
+
+    function classNameForStudent(studentId) {
+      const st = students.find(s => String(s.id) === String(studentId));
+      if(!st) return '?';
+      if(st.class_name) return st.class_name + (st.section ? (' ' + st.section) : '');
+      const cls = classes.find(c => String(c.id) === String(st.class_id));
+      return cls ? cls.class_name + (cls.section ? (' ' + cls.section) : '') : '?';
+    }
+
+    async function loadData() {
+      try {
+        const [s, subj, c] = await Promise.all([
+          fetch(api + '/api/students').then(r => r.json()),
+          fetch(api + '/api/subjects').then(r => r.json()),
+          fetch(api + '/api/classes').then(r => r.json())
+        ]);
+
+        students = toArray(s);
+        subjects = toArray(subj);
+        classes = toArray(c);
+
+        const regResponse = await fetch(api + '/api/course-registrations', { headers: authHeaders });
+        const regData = await regResponse.json();
+
+        if(regData && regData.success === false) {
+          show('err', regData.message || 'Failed to load assignments');
+          all = [];
+        } else {
+          all = toArray(regData);
+        }
+
+        renderPickers();
+        renderTable();
+      } catch (e) {
+        show('err', 'Failed to load data: ' + e.message);
+      }
+    }
+
+    function renderTable() {
+      const query = document.getElementById('searchBox').value.trim().toLowerCase();
+      const t = document.getElementById('table');
+
+      const filtered = all.filter(entry => {
+        if(!query) return true;
+        const st = students.find(s => String(s.id) === String(entry.student_id));
+        const name = (st && st.full_name ? st.full_name : '').toLowerCase();
+        return name.includes(query);
+      });
+
+      if(!filtered.length) {
+        t.innerHTML = '<tr><td colspan="6" style="padding:20px;text-align:center">No assignments yet</td></tr>';
+        return;
+      }
+
+      t.innerHTML = filtered.map(entry => {
+        const student = students.find(s => String(s.id) === String(entry.student_id)) || {};
+        const subject = subjects.find(s => String(s.id) === String(entry.subject_id)) || {};
+        const bg = entry.status === 'approved' ? '#D1FAE5' : (entry.status === 'pending' ? '#FEF08A' : '#FCA5A5');
+        const fg = entry.status === 'approved' ? '#065F46' : (entry.status === 'pending' ? '#78350F' : '#7F1D1D');
+
+        return '<tr>' +
+          '<td style="padding:12px;border:1px solid #ddd">' + (entry.student_name || student.full_name || '?') + '</td>' +
+          '<td style="padding:12px;border:1px solid #ddd">' + classNameForStudent(entry.student_id) + '</td>' +
+          '<td style="padding:12px;border:1px solid #ddd">' + (entry.subject_name || subject.subject_name || '?') + '</td>' +
+          '<td style="padding:12px;border:1px solid #ddd">' + (entry.semester || '-') + '</td>' +
+          '<td style="padding:12px;border:1px solid #ddd"><span style="padding:4px 8px;border-radius:3px;background-color:' + bg + ';color:' + fg + '">' + (entry.status || 'approved') + '</span></td>' +
+          '<td style="padding:12px;border:1px solid #ddd"><button onclick="delItem(' + entry.id + ')" style="background-color:#EF4444;color:white;padding:5px 10px;border:none;border-radius:3px;cursor:pointer">Delete</button></td>' +
+          '</tr>';
+      }).join('');
+    }
+
+    function renderPickers() {
+      const studentSelect = document.getElementById('studentId');
+      studentSelect.innerHTML = '<option value="">Select Student</option>' +
+        students.map(s => '<option value="' + s.id + '">' + s.full_name + ' (' + (s.student_id || s.id) + ')</option>').join('');
+    }
+
+    function updateSubjectPicker() {
+      const studentId = document.getElementById('studentId').value;
+      const student = students.find(x => String(x.id) === String(studentId));
+      const filtered = studentId && student ? subjects.filter(x => String(x.class_id) === String(student.class_id)) : [];
+      const subjectSelect = document.getElementById('subjectId');
+      subjectSelect.innerHTML = '<option value="">Select Subject</option>' +
+        filtered.map(s => '<option value="' + s.id + '">' + s.subject_name + '</option>').join('');
+    }
+
+    function saveAssignment() {
+      const studentId = document.getElementById('studentId').value;
+      const subjectId = document.getElementById('subjectId').value;
+      const semester = document.getElementById('semester').value;
+      if(!studentId || !subjectId) {
+        show('err', 'Please fill all required fields');
+        return;
+      }
+
+      const student = students.find(x => String(x.id) === String(studentId));
+      if(!student) {
+        show('err', 'Invalid student selected');
+        return;
+      }
+
+      const payload = {
+        student_id: parseInt(studentId, 10),
+        class_id: student.class_id,
+        subject_id: parseInt(subjectId, 10),
+        semester: semester || '',
+        status: 'approved'
+      };
+
+      const method = editId ? 'PUT' : 'POST';
+      const url = editId ? (api + '/api/course-registrations/' + editId) : (api + '/api/course-registrations');
+
+      fetch(url, {
+        method: method,
+        headers: {
+          'Content-Type': 'application/json',
+          'x-user-id': String(user.id)
+        },
+        body: JSON.stringify(payload)
+      })
+      .then(r => r.json())
+      .then(d => {
+        if(d.success) {
+          show('ok', 'Assignment saved');
+          document.getElementById('studentId').value = '';
+          document.getElementById('subjectId').innerHTML = '<option value="">Select Subject</option>';
+          document.getElementById('semester').value = '';
+          editId = null;
+          loadData();
+        } else {
+          show('err', d.message || 'Save failed');
+        }
+      })
+      .catch(e => show('err', 'Error: ' + e.message));
+    }
+
+    function delItem(id) {
+      if(!confirm('Delete this assignment?')) return;
+
+      fetch(api + '/api/course-registrations/' + id, {
+        method: 'DELETE',
+        headers: authHeaders
+      })
+      .then(r => r.json())
+      .then(d => {
+        if(d.success) {
+          show('ok', 'Assignment deleted');
+          loadData();
+        } else {
+          show('err', d.message || 'Delete failed');
+        }
+      })
+      .catch(e => show('err', 'Error: ' + e.message));
+    }
+
+    document.getElementById('studentId').addEventListener('change', updateSubjectPicker);
+    document.getElementById('searchBox').addEventListener('input', renderTable);
+    loadData();
+  </script>
+</body>
+</html>
+
+
+

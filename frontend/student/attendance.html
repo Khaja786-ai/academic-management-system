@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<title>Attendance</title>
+	<link rel="stylesheet" href="../style.css">
+</head>
+<body>
+	<div class="dashboard">
+		<div class="sidebar">
+			<h3>Academic System</h3>
+			<a href="dashboard.html">Dashboard</a>
+			<a href="timetable.html">Timetable</a>
+			<a class="active" href="attendance.html">Attendance</a>
+			<a href="grades.html">Marks</a>
+			<a href="report-card.html">Report Card</a>
+			<a href="assignments.html">Assignments</a>
+			<a href="exam-schedule.html">Exams</a>
+			<a href="course-registration.html">Course Registration</a>
+			<a href="fee-status.html">Fee Status</a>
+			<a href="announcements.html">Announcements</a>
+			<a href="../profile.html">Profile</a>
+			<a class="logout-link" href="../index.html" onclick="localStorage.clear()">Logout</a>
+		</div>
+
+		<div class="main-content">
+			<div class="top-bar">
+				<h2 class="page-title">Attendance</h2>
+				<div class="user-info"><span class="user-name" id="userName"></span></div>
+			</div>
+
+			<div class="content-area">
+				<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:15px;margin-bottom:20px">
+					<div style="background:#fff;border:1px solid #ddd;border-radius:8px;padding:20px;text-align:center">
+						<h3 style="font-size:14px;color:#666">Total Records</h3>
+						<div id="s1" style="font-size:30px;font-weight:700;color:#2563EB">-</div>
+					</div>
+					<div style="background:#fff;border:1px solid #ddd;border-radius:8px;padding:20px;text-align:center">
+						<h3 style="font-size:14px;color:#666">Present</h3>
+						<div id="s2" style="font-size:30px;font-weight:700;color:#16A34A">-</div>
+					</div>
+					<div style="background:#fff;border:1px solid #ddd;border-radius:8px;padding:20px;text-align:center">
+						<h3 style="font-size:14px;color:#666">Overall Attendance %</h3>
+						<div id="s3" style="font-size:30px;font-weight:700;color:#F59E0B">-</div>
+					</div>
+				</div>
+
+				<div class="table-container" style="margin-bottom:16px">
+					<h3 style="padding:10px 0">Subject-wise Attendance %</h3>
+					<table style="width:100%;border-collapse:collapse">
+						<thead>
+							<tr style="background:#f0f0f0">
+								<th style="padding:10px;border:1px solid #ddd;text-align:left">Subject</th>
+								<th style="padding:10px;border:1px solid #ddd;text-align:left">Present Periods</th>
+								<th style="padding:10px;border:1px solid #ddd;text-align:left">Total Periods</th>
+								<th style="padding:10px;border:1px solid #ddd;text-align:left">Attendance %</th>
+							</tr>
+						</thead>
+						<tbody id="subjectTb">
+							<tr><td colspan="4" style="padding:14px;text-align:center">Loading...</td></tr>
+						</tbody>
+					</table>
+				</div>
+
+				<div class="table-container">
+					<table style="width:100%;border-collapse:collapse">
+						<thead>
+							<tr style="background:#f0f0f0">
+								<th style="padding:10px;border:1px solid #ddd;text-align:left">Date</th>
+								<th style="padding:10px;border:1px solid #ddd;text-align:left">Subject</th>
+								<th style="padding:10px;border:1px solid #ddd;text-align:left">Status</th>
+								<th style="padding:10px;border:1px solid #ddd;text-align:left">Periods</th>
+								<th style="padding:10px;border:1px solid #ddd;text-align:left">Remarks</th>
+							</tr>
+						</thead>
+						<tbody id="tb">
+							<tr><td colspan="5" style="padding:14px;text-align:center">Loading...</td></tr>
+						</tbody>
+					</table>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<script>
+		const api = 'http://localhost:5000';
+		const user = JSON.parse(localStorage.getItem('user'));
+		if (!user || user.role !== 'student') {
+			location.href = '../index.html';
+		}
+
+		document.getElementById('userName').innerText = user.full_name;
+
+		function toArray(d){
+			return Array.isArray(d) ? d : ((d && d.value) || []);
+		}
+
+		function statusIsPresent(status){
+			return String(status || '').trim().toLowerCase() === 'present';
+		}
+
+		async function loadData(){
+			try {
+				const [sd, ad] = await Promise.all([
+					fetch(api + '/api/students').then(r => r.json()),
+					fetch(api + '/api/attendance').then(r => r.json())
+				]);
+
+				const students = toArray(sd);
+				const me = students.find(s => String(s.user_id) === String(user.id));
+				if (!me) {
+					return;
+				}
+
+				const rows = toArray(ad)
+					.filter(x => String(x.student_row_id) === String(me.id))
+					.sort((a, b) => new Date(b.attendance_date) - new Date(a.attendance_date));
+
+				const presentRecords = rows.filter(x => statusIsPresent(x.status)).length;
+				const overallPct = rows.length ? Math.round((presentRecords / rows.length) * 100) : 0;
+
+				document.getElementById('s1').innerText = rows.length;
+				document.getElementById('s2').innerText = presentRecords;
+				document.getElementById('s3').innerText = overallPct + '%';
+
+				const bySubject = {};
+				rows.forEach(r => {
+					const name = r.subject_name || 'Unknown Subject';
+					const periods = Number(r.periods_taken) > 0 ? Number(r.periods_taken) : 1;
+					if (!bySubject[name]) {
+						bySubject[name] = { presentPeriods: 0, totalPeriods: 0 };
+					}
+					bySubject[name].totalPeriods += periods;
+					if (statusIsPresent(r.status)) {
+						bySubject[name].presentPeriods += periods;
+					}
+				});
+
+				const subjectRows = Object.keys(bySubject)
+					.sort((a, b) => a.localeCompare(b))
+					.map(name => {
+						const v = bySubject[name];
+						const pct = v.totalPeriods ? Math.round((v.presentPeriods / v.totalPeriods) * 100) : 0;
+						return {
+							subject: name,
+							presentPeriods: v.presentPeriods,
+							totalPeriods: v.totalPeriods,
+							percent: pct
+						};
+					});
+
+				const subjectTb = document.getElementById('subjectTb');
+				subjectTb.innerHTML = subjectRows.length
+					? subjectRows.map(r => '<tr><td style="padding:10px;border:1px solid #ddd">' + r.subject + '</td><td style="padding:10px;border:1px solid #ddd">' + r.presentPeriods + '</td><td style="padding:10px;border:1px solid #ddd">' + r.totalPeriods + '</td><td style="padding:10px;border:1px solid #ddd">' + r.percent + '%</td></tr>').join('')
+					: '<tr><td colspan="4" style="padding:14px;text-align:center">No subject attendance found</td></tr>';
+
+				const tb = document.getElementById('tb');
+				tb.innerHTML = rows.length
+					? rows.map(r => '<tr><td style="padding:10px;border:1px solid #ddd">' + (r.attendance_date ? new Date(r.attendance_date).toLocaleDateString() : '-') + '</td><td style="padding:10px;border:1px solid #ddd">' + (r.subject_name || '-') + '</td><td style="padding:10px;border:1px solid #ddd">' + (r.status || '-') + '</td><td style="padding:10px;border:1px solid #ddd">' + (r.periods_taken || 1) + '</td><td style="padding:10px;border:1px solid #ddd">' + (r.remarks || '-') + '</td></tr>').join('')
+					: '<tr><td colspan="5" style="padding:14px;text-align:center">No attendance found</td></tr>';
+			} catch (e) {
+				console.log(e);
+			}
+		}
+
+		loadData();
+	</script>
+</body>
+</html>
+
+
+

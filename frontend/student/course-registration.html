@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Course Registration</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <div class="dashboard">
+    <div class="sidebar">
+      <h3>Academic System</h3>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="timetable.html">Timetable</a>
+      <a href="attendance.html">Attendance</a>
+      <a href="grades.html">Marks</a>
+      <a href="report-card.html">Report Card</a>
+      <a href="assignments.html">Assignments</a>
+      <a href="exam-schedule.html">Exams</a>
+      <a class="active" href="course-registration.html">Course Registration</a>
+      <a href="fee-status.html">Fee Status</a>
+      <a href="announcements.html">Announcements</a>
+      <a href="../profile.html">Profile</a>
+      <a class="logout-link" href="../index.html" onclick="localStorage.clear()">Logout</a>
+    </div>
+
+    <div class="main-content">
+      <div class="top-bar">
+        <h2 class="page-title">Elective Registration</h2>
+        <div class="user-info">
+          <span class="user-name" id="userName"></span>
+          
+        </div>
+      </div>
+
+      <div class="content-area">
+        <div class="form-card">
+          <h3>Select Elective Subject</h3>
+          <p style="margin:0 0 12px 0;color:#6B7280;font-size:13px">Choose one elective. Selection is auto-approved and updates immediately.</p>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:15px">
+            <div>
+              <label>Elective Subject:</label>
+              <select id="subjectId" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px">
+                <option value="">Select Elective Subject</option>
+              </select>
+            </div>
+            <div>
+              <label>Semester:</label>
+              <input type="text" id="semester" placeholder="e.g., Sem 5" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:4px">
+            </div>
+          </div>
+          <div>
+            <button id="submitBtn" onclick="submitRequest()" class="btn" style="background-color:#2563EB;color:white;padding:10px 20px;border:none;border-radius:4px;cursor:pointer">Save Elective</button>
+            <span id="msg" style="margin-left:15px;font-weight:bold"></span>
+          </div>
+        </div>
+
+        <div class="table-container" style="margin-top:25px">
+          <h3>My Elective Selection</h3>
+          <table style="width:100%;border-collapse:collapse">
+            <thead>
+              <tr style="background-color:#f0f0f0">
+                <th style="padding:12px;border:1px solid #ddd;text-align:left">Subject</th>
+                <th style="padding:12px;border:1px solid #ddd;text-align:left">Code</th>
+                <th style="padding:12px;border:1px solid #ddd;text-align:left">Credits</th>
+                <th style="padding:12px;border:1px solid #ddd;text-align:left">Semester</th>
+                <th style="padding:12px;border:1px solid #ddd;text-align:left">Requested On</th>
+                <th style="padding:12px;border:1px solid #ddd;text-align:left">Status</th>
+              </tr>
+            </thead>
+            <tbody id="table" style="font-size:14px">
+              <tr><td colspan="6" style="padding:20px;text-align:center">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const api = 'http://localhost:5000';
+    const user = JSON.parse(localStorage.getItem('user'));
+    if(!user || user.role !== 'student') {
+      location.href = '../index.html';
+    }
+    document.getElementById('userName').innerText = user.full_name;
+
+    const authHeaders = {
+      'Content-Type': 'application/json',
+      'x-user-id': String(user.id)
+    };
+
+    let myStudent = null;
+    let subjects = [];
+    let registrations = [];
+
+    function logout() {
+      localStorage.clear();
+      location.href = '../index.html';
+    }
+
+    function show(type, message) {
+      const el = document.getElementById('msg');
+      el.innerText = message;
+      el.style.color = type === 'err' ? 'red' : 'green';
+      setTimeout(() => { el.innerText = ''; }, 4500);
+    }
+
+    function toArray(data) {
+      if(Array.isArray(data)) return data;
+      if(data && Array.isArray(data.value)) return data.value;
+      return [];
+    }
+
+    function statusBadge(status) {
+      const bg = status === 'approved' ? '#D1FAE5' : (status === 'pending' ? '#FEF08A' : '#FCA5A5');
+      const fg = status === 'approved' ? '#065F46' : (status === 'pending' ? '#78350F' : '#7F1D1D');
+      return '<span style="padding:4px 8px;border-radius:3px;background-color:' + bg + ';color:' + fg + '">' + status + '</span>';
+    }
+
+    async function loadData() {
+      try {
+        const [studentsResp, subjectsResp, regsResp] = await Promise.all([
+          fetch(api + '/api/students').then(r => r.json()),
+          fetch(api + '/api/subjects').then(r => r.json()),
+          fetch(api + '/api/course-registrations', { headers: { 'x-user-id': String(user.id) } }).then(r => r.json())
+        ]);
+
+        const students = toArray(studentsResp);
+        myStudent = students.find(s => String(s.user_id) === String(user.id)) || null;
+        if(!myStudent) {
+          show('err', 'Student profile not found');
+          return;
+        }
+
+        const allSubjects = toArray(subjectsResp);
+
+        if(regsResp && regsResp.success === false) {
+          show('err', regsResp.message || 'Failed to load registrations');
+          registrations = [];
+        } else {
+          registrations = toArray(regsResp);
+        }
+
+        // Available choices = electives assigned by admin to this class and not already requested.
+        const takenSubjectIds = new Set(registrations.map(r => String(r.subject_id)));
+        subjects = allSubjects.filter(s =>
+          String(s.class_id) === String(myStudent.class_id) &&
+          Number(s.is_elective) === 1 &&
+          s.faculty_id &&
+          !takenSubjectIds.has(String(s.id))
+        );
+
+        renderSubjectPicker();
+        renderTable();
+      } catch (e) {
+        show('err', 'Failed to load data: ' + e.message);
+      }
+    }
+
+    function renderSubjectPicker() {
+      const sel = document.getElementById('subjectId');
+      const submitBtn = document.getElementById('submitBtn');
+      sel.innerHTML = '<option value="">Select Elective Subject</option>' +
+        subjects.map(s => '<option value="' + s.id + '">' + s.subject_name + ' (' + (s.subject_code || '-') + ')</option>').join('');
+
+      if(subjects.length) {
+        // Automatically select the first available subject.
+        sel.value = String(subjects[0].id);
+        submitBtn.disabled = false;
+        submitBtn.style.opacity = '1';
+        submitBtn.style.cursor = 'pointer';
+      } else {
+        submitBtn.disabled = true;
+        submitBtn.style.opacity = '0.6';
+        submitBtn.style.cursor = 'not-allowed';
+      }
+    }
+
+    function renderTable() {
+      const tb = document.getElementById('table');
+      if(!registrations.length) {
+        tb.innerHTML = '<tr><td colspan="6" style="padding:20px;text-align:center">No elective selected yet</td></tr>';
+        return;
+      }
+
+      tb.innerHTML = registrations.map(r => {
+        const reqDate = r.registration_date ? new Date(r.registration_date).toLocaleDateString() : '-';
+        return '<tr>' +
+          '<td style="padding:12px;border:1px solid #ddd">' + (r.subject_name || '-') + '</td>' +
+          '<td style="padding:12px;border:1px solid #ddd">' + (r.subject_code || '-') + '</td>' +
+          '<td style="padding:12px;border:1px solid #ddd">' + (r.credits || '-') + '</td>' +
+          '<td style="padding:12px;border:1px solid #ddd">' + (r.semester || '-') + '</td>' +
+          '<td style="padding:12px;border:1px solid #ddd">' + reqDate + '</td>' +
+          '<td style="padding:12px;border:1px solid #ddd">' + statusBadge(r.status || 'pending') + '</td>' +
+          '</tr>';
+      }).join('');
+    }
+
+    function submitRequest() {
+      const subjectId = document.getElementById('subjectId').value;
+      const semester = document.getElementById('semester').value.trim();
+
+      if(!subjectId) {
+        show('err', 'Please choose an elective subject');
+        return;
+      }
+
+      fetch(api + '/api/course-registrations', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          subject_id: parseInt(subjectId, 10),
+          semester: semester || null
+        })
+      })
+      .then(r => r.json())
+      .then(d => {
+        if(d.success) {
+          show('ok', d.updated ? 'Elective updated successfully' : 'Elective saved successfully');
+          document.getElementById('semester').value = '';
+          loadData();
+        } else {
+          show('err', d.message || 'Request failed');
+        }
+      })
+      .catch(e => show('err', 'Error: ' + e.message));
+    }
+
+    loadData();
+  </script>
+</body>
+</html>
+
+
+
+

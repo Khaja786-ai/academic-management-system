@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Coolgre Engineering College - Registration</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        .register-container {
+            max-width: 600px;
+            margin: 30px auto;
+            padding: 20px;
+        }
+        .form-section {
+            display: none;
+        }
+        .form-section.active {
+            display: block;
+        }
+        .role-selector {
+            display: flex;
+            gap: 20px;
+            margin-bottom: 30px;
+            justify-content: center;
+        }
+        .role-btn {
+            padding: 15px 30px;
+            border: 2px solid #ddd;
+            background: white;
+            cursor: pointer;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: bold;
+            transition: all 0.3s;
+        }
+        .role-btn.selected {
+            background: #007bff;
+            color: white;
+            border-color: #007bff;
+        }
+        .form-group {
+            margin-bottom: 20px;
+        }
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 500;
+            color: #333;
+        }
+        .form-group input,
+        .form-group select,
+        .form-group textarea {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 14px;
+            box-sizing: border-box;
+        }
+        .form-group input:focus,
+        .form-group select:focus,
+        .form-group textarea:focus {
+            outline: none;
+            border-color: #007bff;
+            box-shadow: 0 0 5px rgba(0, 123, 255, 0.3);
+        }
+        .form-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 30px;
+        }
+        .btn-submit {
+            flex: 1;
+            padding: 12px;
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+        }
+        .btn-submit:hover {
+            background: #0056b3;
+        }
+        .btn-back {
+            padding: 12px 20px;
+            background: #6c757d;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        .btn-back:hover {
+            background: #5a6268;
+        }
+        .success-msg {
+            background: #d4edda;
+            color: #155724;
+            padding: 15px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+            display: none;
+            border: 1px solid #c3e6cb;
+        }
+        .error-msg {
+            background: #f8d7da;
+            color: #721c24;
+            padding: 15px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+            display: none;
+            border: 1px solid #f5c6cb;
+        }
+        .conditional-field {
+            display: none;
+        }
+        .conditional-field.show {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <div class="login-container">
+        <div class="login-card" style="max-width: 600px;">
+            <h2>🏛️ Coolgre Engineering College</h2>
+            <p class="subtitle">Register as Student or Faculty</p>
+
+            <div id="successMsg" class="success-msg">
+                Registration submitted successfully! Admin will review your details and approve your account.
+            </div>
+            <div id="errorMsg" class="error-msg"></div>
+
+            <div class="card" style="margin-bottom: 20px; padding: 15px;">
+                <h3 style="margin: 0 0 10px;">Check Approval Status</h3>
+                <div class="form-group" style="margin-bottom: 10px;">
+                    <label>Enter your personal email</label>
+                    <input type="email" id="statusEmail" />
+                </div>
+                <button type="button" class="btn-submit" style="width: 100%;" onclick="checkRegistrationStatus()">Check Status</button>
+                <div id="statusResult" style="margin-top: 10px;"></div>
+            </div>
+
+            <div class="role-selector">
+                <button class="role-btn" id="studentBtn" data-role="student">👨‍🎓 Student</button>
+                <button class="role-btn" id="facultyBtn" data-role="faculty">👨‍🏫 Faculty</button>
+            </div>
+
+            <!-- STUDENT REGISTRATION FORM -->
+            <form id="studentForm" class="form-section">
+                <div class="form-group">
+                    <label>Full Name *</label>
+                    <input type="text" id="studentFullName" required>
+                </div>
+                <div class="form-group">
+                    <label>Email Address *</label>
+                    <input type="email" id="studentEmail" required>
+                </div>
+                <div class="form-group">
+                    <label>Password *</label>
+                    <input type="password" id="studentPassword" required>
+                </div>
+                <div class="form-group">
+                    <label>Phone Number</label>
+                    <input type="tel" id="studentPhone">
+                </div>
+                <div class="form-group">
+                    <label>Address</label>
+                    <textarea id="studentAddress" rows="3"></textarea>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>Date of Birth</label>
+                        <input type="date" id="studentDOB">
+                    </div>
+                    <div class="form-group">
+                        <label>Gender</label>
+                        <select id="studentGender">
+                            <option value="">Select Gender</option>
+                            <option value="male">Male</option>
+                            <option value="female">Female</option>
+                            <option value="other">Other</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>Blood Group</label>
+                    <input type="text" id="studentBloodGroup" placeholder="e.g., A+, B-, O+">
+                </div>
+                <div class="form-group">
+                    <label>Father's Name</label>
+                    <input type="text" id="studentFatherName">
+                </div>
+                <div class="form-group">
+                    <label>Mother's Name</label>
+                    <input type="text" id="studentMotherName">
+                </div>
+                <div class="form-group">
+                    <label>Desired Class</label>
+                    <select id="studentClassId">
+                        <option value="">Select Class</option>
+                    </select>
+                </div>
+                <div class="btn-group">
+                    <button type="submit" class="btn-submit">Submit Registration</button>
+                    <button type="button" class="btn-back" onclick="goBackToLogin()">Back to Login</button>
+                </div>
+            </form>
+
+            <!-- FACULTY REGISTRATION FORM -->
+            <form id="facultyForm" class="form-section">
+                <div class="form-group">
+                    <label>Full Name *</label>
+                    <input type="text" id="facultyFullName" required>
+                </div>
+                <div class="form-group">
+                    <label>Email Address *</label>
+                    <input type="email" id="facultyEmail" required>
+                </div>
+                <div class="form-group">
+                    <label>Password *</label>
+                    <input type="password" id="facultyPassword" required>
+                </div>
+                <div class="form-group">
+                    <label>Phone Number</label>
+                    <input type="tel" id="facultyPhone">
+                </div>
+                <div class="form-group">
+                    <label>Address</label>
+                    <textarea id="facultyAddress" rows="3"></textarea>
+                </div>
+                <div class="form-group">
+                    <label>Qualification *</label>
+                    <input type="text" id="facultyQualification" placeholder="e.g., B.Tech, M.Tech, Ph.D" required>
+                </div>
+                <div class="form-group">
+                    <label>Specialization</label>
+                    <input type="text" id="facultySpecialization" placeholder="e.g., Computer Science">
+                </div>
+                <div class="form-group">
+                    <label>Years of Experience</label>
+                    <input type="number" id="facultyExperience" min="0" value="0">
+                </div>
+                <div class="form-group">
+                    <label>Joining Date</label>
+                    <input type="date" id="facultyJoiningDate">
+                </div>
+                <div class="form-group">
+                    <label>Designation</label>
+                    <input type="text" id="facultyDesignation" placeholder="e.g., Assistant Professor, Associate Professor">
+                </div>
+                <div class="btn-group">
+                    <button type="submit" class="btn-submit">Submit Registration</button>
+                    <button type="button" class="btn-back" onclick="goBackToLogin()">Back to Login</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        const apiBase = 'http://localhost:5000';
+        let selectedRole = null;
+        let classes = [];
+
+        // Load classes on page load
+        async function loadClasses() {
+            try {
+                const response = await fetch(`${apiBase}/api/classes`);
+                const data = await response.json();
+                classes = data;
+                const classSelect = document.getElementById('studentClassId');
+                classSelect.innerHTML = '<option value="">Select Class</option>';
+                data.forEach(cls => {
+                    const option = document.createElement('option');
+                    option.value = cls.id;
+                    option.textContent = `${cls.class_name} - ${cls.section} (${cls.academic_year})`;
+                    classSelect.appendChild(option);
+                });
+            } catch (err) {
+                console.error('Error loading classes:', err);
+            }
+        }
+
+        // Role selection
+        document.getElementById('studentBtn').addEventListener('click', () => selectRole('student'));
+        document.getElementById('facultyBtn').addEventListener('click', () => selectRole('faculty'));
+
+        function selectRole(role) {
+            selectedRole = role;
+            document.querySelectorAll('.role-btn').forEach(btn => btn.classList.remove('selected'));
+            document.querySelectorAll('.form-section').forEach(form => form.classList.remove('active'));
+            
+            if (role === 'student') {
+                document.getElementById('studentBtn').classList.add('selected');
+                document.getElementById('studentForm').classList.add('active');
+            } else {
+                document.getElementById('facultyBtn').classList.add('selected');
+                document.getElementById('facultyForm').classList.add('active');
+            }
+        }
+
+        // Student Registration Submit
+        document.getElementById('studentForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const registration = {
+                registration_type: 'student',
+                full_name: document.getElementById('studentFullName').value,
+                email: document.getElementById('studentEmail').value,
+                password: document.getElementById('studentPassword').value,
+                phone: document.getElementById('studentPhone').value || null,
+                address: document.getElementById('studentAddress').value || null,
+                date_of_birth: document.getElementById('studentDOB').value || null,
+                gender: document.getElementById('studentGender').value || null,
+                blood_group: document.getElementById('studentBloodGroup').value || null,
+                father_name: document.getElementById('studentFatherName').value || null,
+                mother_name: document.getElementById('studentMotherName').value || null,
+                class_id: document.getElementById('studentClassId').value || null
+            };
+
+            submitRegistration(registration);
+        });
+
+        // Faculty Registration Submit
+        document.getElementById('facultyForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const registration = {
+                registration_type: 'faculty',
+                full_name: document.getElementById('facultyFullName').value,
+                email: document.getElementById('facultyEmail').value,
+                password: document.getElementById('facultyPassword').value,
+                phone: document.getElementById('facultyPhone').value || null,
+                address: document.getElementById('facultyAddress').value || null,
+                qualification: document.getElementById('facultyQualification').value,
+                specialization: document.getElementById('facultySpecialization').value || null,
+                experience_years: parseInt(document.getElementById('facultyExperience').value) || 0,
+                joining_date: document.getElementById('facultyJoiningDate').value || null,
+                designation: document.getElementById('facultyDesignation').value || null
+            };
+
+            submitRegistration(registration);
+        });
+
+        async function submitRegistration(registration) {
+            const errorMsg = document.getElementById('errorMsg');
+            const successMsg = document.getElementById('successMsg');
+            errorMsg.style.display = 'none';
+            successMsg.style.display = 'none';
+
+            try {
+                const response = await fetch(`${apiBase}/api/register`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(registration)
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    successMsg.style.display = 'block';
+                    successMsg.textContent = 'Registration submitted successfully. After admin approval, use Check Status to see your college email and login.';
+                    if (selectedRole === 'student') {
+                        document.getElementById('studentForm').reset();
+                    } else {
+                        document.getElementById('facultyForm').reset();
+                    }
+                    setTimeout(() => {
+                        window.location.href = 'index.html';
+                    }, 3000);
+                } else {
+                    errorMsg.textContent = data.message || 'Registration failed. Please try again.';
+                    errorMsg.style.display = 'block';
+                }
+            } catch (err) {
+                errorMsg.textContent = 'Server error: ' + err.message;
+                errorMsg.style.display = 'block';
+            }
+        }
+
+        function goBackToLogin() {
+            window.location.href = 'index.html';
+        }
+
+        async function checkRegistrationStatus() {
+            const email = document.getElementById('statusEmail').value.trim();
+            const resultDiv = document.getElementById('statusResult');
+            if (!email) {
+                resultDiv.innerHTML = '<p style="color:#b02a37;">Please enter your personal email.</p>';
+                return;
+            }
+
+            try {
+                const response = await fetch(`${apiBase}/api/registration-status?email=${encodeURIComponent(email)}`);
+                const data = await response.json();
+
+                if (!data.success) {
+                    resultDiv.innerHTML = `<p style="color:#b02a37;">${data.message || 'Unable to fetch status.'}</p>`;
+                    return;
+                }
+
+                if (data.status === 'approved' && data.college_email) {
+                    resultDiv.innerHTML = `<p style="color:#146c43; font-weight:600;">Approved. Your college login email is: ${data.college_email}</p>`;
+                    return;
+                }
+
+                if (data.status === 'pending') {
+                    resultDiv.innerHTML = '<p style="color:#664d03;">Your registration is still pending admin approval.</p>';
+                    return;
+                }
+
+                if (data.status === 'rejected') {
+                    const reason = data.rejection_reason ? ` Reason: ${data.rejection_reason}` : '';
+                    resultDiv.innerHTML = `<p style="color:#b02a37;">Registration rejected.${reason}</p>`;
+                    return;
+                }
+
+                resultDiv.innerHTML = '<p style="color:#6c757d;">No registration found for this email.</p>';
+            } catch (err) {
+                resultDiv.innerHTML = `<p style="color:#b02a37;">Server error: ${err.message}</p>`;
+            }
+        }
+
+        // Initialize
+        loadClasses();
+    </script>
+</body>
+</html>

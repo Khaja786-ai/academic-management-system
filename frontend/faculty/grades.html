@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Marks Entry</title>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <div class="dashboard">
+    <div class="sidebar">
+      <h3>Academic System</h3>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="attendance.html">Attendance</a>
+      <a class="active" href="grades.html">Marks Entry</a>
+      <a href="assignments.html">Assignments</a>
+      <a href="class-roster.html">Class Roster</a>
+      <a href="announcements.html">Announcements</a>
+      <a href="reports.html">Reports</a>
+      <a href="timetable.html">Timetable</a>
+      <a href="../profile.html">Profile</a>
+      <a class="logout-link" href="../index.html" onclick="localStorage.clear()">Logout</a>
+    </div>
+
+    <div class="main-content">
+      <div class="top-bar">
+        <h2 class="page-title">Marks Entry</h2>
+        <div class="user-info"><span class="user-name" id="userName"></span></div>
+      </div>
+
+      <div class="content-area">
+        <div class="form-card" style="margin-bottom:14px">
+          <h3 style="margin-bottom:10px">Add Grade</h3>
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">
+            <div><label>Subject</label><select id="subject_id" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px"></select></div>
+            <div><label>Student</label><select id="student_id" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px"></select></div>
+            <div><label>Exam Type</label><select id="exam_type" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px"><option value="Quiz">Quiz</option><option value="Assignment">Assignment</option><option value="Mid Term">Mid Term</option><option value="Final Term">Final Term</option><option value="Practical">Practical</option></select></div>
+            <div><label>Exam Date</label><input type="date" id="exam_date" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px" /></div>
+            <div><label>Marks Obtained</label><input type="number" id="marks_obtained" min="0" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px" /></div>
+            <div><label>Total Marks</label><input type="number" id="total_marks" min="1" value="100" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px" /></div>
+            <div><label>Grade</label><input type="text" id="grade" placeholder="A+ / B / C" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px" /></div>
+            <div><label>Remarks</label><input type="text" id="remarks" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px" /></div>
+          </div>
+          <div style="margin-top:10px"><button onclick="saveGrade()" style="padding:10px 14px;border:none;border-radius:6px;background:#2563EB;color:#fff;cursor:pointer">Submit Grade</button></div>
+          <div id="msg" style="margin-top:10px;font-size:13px"></div>
+        </div>
+
+        <div class="table-container">
+          <table style="width:100%;border-collapse:collapse">
+            <thead><tr style="background:#f0f0f0"><th style="padding:10px;border:1px solid #ddd;text-align:left">Date</th><th style="padding:10px;border:1px solid #ddd;text-align:left">Student</th><th style="padding:10px;border:1px solid #ddd;text-align:left">Subject</th><th style="padding:10px;border:1px solid #ddd;text-align:left">Exam</th><th style="padding:10px;border:1px solid #ddd;text-align:left">Marks</th><th style="padding:10px;border:1px solid #ddd;text-align:left">Grade</th></tr></thead>
+            <tbody id="tbody"><tr><td colspan="6" style="padding:20px;text-align:center">Loading...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const api = 'http://localhost:5000';
+    const user = JSON.parse(localStorage.getItem('user'));
+    if (!user || user.role !== 'faculty') location.href = '../index.html';
+    document.getElementById('userName').innerText = user.full_name || 'Faculty';
+    document.getElementById('exam_date').value = new Date().toISOString().slice(0,10);
+
+    let faculty = null;
+    let subjects = [];
+    let students = [];
+
+    function toArray(d){ return Array.isArray(d) ? d : ((d && d.value) || []); }
+    function show(m,c){ const el=document.getElementById('msg'); el.style.color=c||'#111'; el.innerText=m||''; }
+
+    async function bootstrap(){
+      try {
+        const [facultyD, subjectsD, studentsD] = await Promise.all([
+          fetch(api + '/api/faculty').then(r => r.json()),
+          fetch(api + '/api/subjects').then(r => r.json()),
+          fetch(api + '/api/students').then(r => r.json())
+        ]);
+
+        faculty = toArray(facultyD).find(x => String(x.user_id) === String(user.id)) || null;
+        if (!faculty) {
+          show('Faculty profile not found', '#dc2626');
+          return;
+        }
+
+        subjects = toArray(subjectsD).filter(x => String(x.faculty_id) === String(faculty.id));
+        students = toArray(studentsD);
+
+        const subSel = document.getElementById('subject_id');
+        subSel.innerHTML = subjects.length ? subjects.map(s => `<option value="${s.id}" data-class="${s.class_id || ''}">${s.subject_name || '-'} (${s.subject_code || '-'})</option>`).join('') : '<option value="">No assigned subjects</option>';
+        subSel.onchange = syncStudents;
+        syncStudents();
+        await loadTable();
+      } catch (e) {
+        show('Unable to load grades page', '#dc2626');
+        document.getElementById('tbody').innerHTML = '<tr><td colspan="6" style="padding:20px;text-align:center;color:#dc2626">Unable to load data</td></tr>';
+      }
+    }
+
+    function syncStudents(){
+      const subjectId = document.getElementById('subject_id').value;
+      const subject = subjects.find(s => String(s.id) === String(subjectId));
+      const studentSel = document.getElementById('student_id');
+      if (!subject || !subject.class_id) {
+        studentSel.innerHTML = '<option value="">No students</option>';
+        return;
+      }
+      const classStudents = students.filter(st => String(st.class_id) === String(subject.class_id));
+      studentSel.innerHTML = classStudents.length ? classStudents.map(st => `<option value="${st.id}">${st.student_id || '-'} - ${st.full_name || '-'}</option>`).join('') : '<option value="">No students</option>';
+    }
+
+    async function saveGrade(){
+      const obtained = Number(document.getElementById('marks_obtained').value);
+      const total = Number(document.getElementById('total_marks').value);
+      const payload = {
+        student_id: Number(document.getElementById('student_id').value),
+        subject_id: Number(document.getElementById('subject_id').value),
+        exam_type: document.getElementById('exam_type').value.trim(),
+        marks_obtained: obtained,
+        total_marks: total,
+        grade: document.getElementById('grade').value.trim() || null,
+        exam_date: document.getElementById('exam_date').value,
+        remarks: document.getElementById('remarks').value.trim() || null,
+        entered_by: user.id
+      };
+
+      if (!payload.student_id || !payload.subject_id || !payload.exam_type || !payload.exam_date || !Number.isFinite(obtained) || !Number.isFinite(total) || total <= 0) {
+        show('Please fill required fields correctly', '#dc2626');
+        return;
+      }
+
+      try {
+        const res = await fetch(api + '/api/grades', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) }).then(r => r.json());
+        if (!res.success) {
+          show(res.message || (res.error && (res.error.sqlMessage || res.error.message)) || 'Unable to save grade', '#dc2626');
+          return;
+        }
+        show('Grade saved', '#15803d');
+        document.getElementById('marks_obtained').value = '';
+        document.getElementById('grade').value = '';
+        document.getElementById('remarks').value = '';
+        await loadTable();
+      } catch (e) {
+        show('Unable to save grade', '#dc2626');
+      }
+    }
+
+    async function loadTable(){
+      const tbody = document.getElementById('tbody');
+      try {
+        const data = await fetch(api + '/api/grades').then(r => r.json());
+        const mySubjectIds = new Set(subjects.map(s => String(s.id)));
+        const rows = toArray(data).filter(x => x.subject_id && mySubjectIds.has(String(x.subject_id))).sort((a,b) => String(b.exam_date).localeCompare(String(a.exam_date))).slice(0, 100);
+        if (!rows.length) {
+          tbody.innerHTML = '<tr><td colspan="6" style="padding:20px;text-align:center">No grades found</td></tr>';
+          return;
+        }
+        tbody.innerHTML = rows.map(x => `<tr><td style="padding:10px;border:1px solid #ddd">${(x.exam_date || '').slice(0,10)}</td><td style="padding:10px;border:1px solid #ddd">${x.student_name || '-'}</td><td style="padding:10px;border:1px solid #ddd">${x.subject_name || '-'}</td><td style="padding:10px;border:1px solid #ddd">${x.exam_type || '-'}</td><td style="padding:10px;border:1px solid #ddd">${x.marks_obtained || 0}/${x.total_marks || 0}</td><td style="padding:10px;border:1px solid #ddd">${x.grade || '-'}</td></tr>`).join('');
+      } catch (e) {
+        tbody.innerHTML = '<tr><td colspan="6" style="padding:20px;text-align:center;color:#dc2626">Unable to load grades</td></tr>';
+      }
+    }
+
+    bootstrap();
+  </script>
+</body>
+</html>
+

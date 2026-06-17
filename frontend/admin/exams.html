@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Exams schedule</title>
+  <link rel="stylesheet" href="../style.css" />
+  <style>
+    .panel { background: #fff; border: 1px solid #e6e9ee; border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .row input, .row select { padding: 10px; border: 1px solid #d6dbe4; border-radius: 8px; min-width: 210px; }
+    .btn { padding: 10px 12px; border: 0; border-radius: 8px; cursor: pointer; }
+    .btn-primary { background: #2563eb; color: #fff; }
+    .btn-danger { background: #dc2626; color: #fff; }
+    .btn-secondary { background: #6b7280; color: #fff; }
+    .msg { display: none; padding: 10px; border-radius: 8px; margin-bottom: 10px; }
+    .ok { background: #e8f7ee; color: #0f5132; }
+    .err { background: #fdecec; color: #842029; }
+    .table-container td, .table-container th { white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <div class="dashboard">
+    <div class="sidebar">
+      <h3>Academic System</h3>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="users.html">Users</a>
+      <a href="classes.html">Classes</a>
+      <a href="timetable.html">Timetable</a>
+      <a href="fees.html">Fees</a>
+      <a class="active" href="exams.html">Exams schedule</a>
+      <a href="reports.html">Reports</a>
+      <a href="announcements.html">Announcements</a>
+      <a href="parent-linking.html">Parent Linking</a>
+      <a href="registrations.html">Registrations</a>
+      <a href="backup.html">Backup</a>
+      <a href="../profile.html">Profile</a>
+      <a class="logout-link" href="../index.html" onclick="localStorage.clear()">Logout</a>
+    </div>
+
+    <div class="main-content">
+      <div class="top-bar">
+        <h2>Exams schedule</h2>
+        <span class="top-user" id="userName"></span>
+      </div>
+
+      <div id="ok" class="msg ok"></div>
+      <div id="err" class="msg err"></div>
+
+      <div class="panel">
+        <h3 id="formTitle">Create Exam Schedule</h3>
+        <div class="row" style="margin-bottom:10px;">
+          <input id="exam_name" placeholder="Exam name (Mid Term 1)" />
+          <select id="class_id"></select>
+          <select id="subject_id"></select>
+          <input id="exam_date" type="date" />
+        </div>
+        <div class="row" style="margin-bottom:10px;">
+          <input id="start_time" type="time" />
+          <input id="end_time" type="time" />
+          <input id="room_number" placeholder="Room" />
+          <input id="total_marks" type="number" placeholder="Total marks" />
+        </div>
+        <div class="row">
+          <button class="btn btn-primary" onclick="saveExam()">Save Exam</button>
+          <button class="btn btn-secondary" onclick="resetForm()">Reset</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="row">
+          <input id="searchText" type="text" placeholder="Search exam, class or subject" />
+        </div>
+      </div>
+
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Exam</th>
+              <th>Class</th>
+              <th>Subject</th>
+              <th>Date</th>
+              <th>Start</th>
+              <th>End</th>
+              <th>Room</th>
+              <th>Total Marks</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="examsBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const apiBase = 'http://localhost:5000';
+    const user = JSON.parse(localStorage.getItem('user'));
+    if (!user || user.role !== 'admin') {
+      window.location.href = '../index.html';
+    } else {
+      document.getElementById('userName').innerText = user.full_name;
+    }
+
+    let allExams = [];
+    let classes = [];
+    let subjects = [];
+    let editId = null;
+
+    function show(id, msg) {
+      const el = document.getElementById(id);
+      el.style.display = 'block';
+      el.textContent = msg;
+      setTimeout(() => { el.style.display = 'none'; }, 4500);
+    }
+
+    function toArray(data) {
+      return Array.isArray(data) ? data : ((data && data.value) || []);
+    }
+
+    async function loadLookups() {
+      const [classRes, subjRes] = await Promise.all([
+        fetch(`${apiBase}/api/classes`).then(r => r.json()),
+        fetch(`${apiBase}/api/subjects`).then(r => r.json())
+      ]);
+
+      classes = toArray(classRes);
+      subjects = toArray(subjRes);
+
+      class_id.innerHTML = '<option value="">Select Class</option>' + classes.map(c =>
+        `<option value="${c.id}">${c.class_name}${c.section ? ` - ${c.section}` : ''}</option>`
+      ).join('');
+
+      renderSubjectOptions();
+    }
+
+    function renderSubjectOptions() {
+      const clsId = class_id.value;
+      const filtered = clsId ? subjects.filter(s => String(s.class_id) === String(clsId)) : subjects;
+      subject_id.innerHTML = '<option value="">Select Subject</option>' + filtered.map(s =>
+        `<option value="${s.id}">${s.subject_name}${s.subject_code ? ` (${s.subject_code})` : ''}</option>`
+      ).join('');
+    }
+
+    async function loadExams() {
+      try {
+        const res = await fetch(`${apiBase}/api/exam-schedules`);
+        const data = await res.json();
+        if (!Array.isArray(data)) {
+          show('err', 'Failed to load exams');
+          return;
+        }
+        allExams = data;
+        renderExams();
+      } catch (err) {
+        show('err', 'Failed to load exams: ' + err.message);
+      }
+    }
+
+    function renderExams() {
+      const q = document.getElementById('searchText').value.trim().toLowerCase();
+      const body = document.getElementById('examsBody');
+
+      const rows = allExams.filter(e => {
+        if (!q) return true;
+        return (e.exam_name || '').toLowerCase().includes(q)
+          || (e.class_name || '').toLowerCase().includes(q)
+          || (e.subject_name || '').toLowerCase().includes(q);
+      });
+
+      if (!rows.length) {
+        body.innerHTML = '<tr><td colspan="10">No exam data found.</td></tr>';
+        return;
+      }
+
+      body.innerHTML = rows.map(e => `
+        <tr>
+          <td>${e.id}</td>
+          <td>${e.exam_name || '-'}</td>
+          <td>${e.class_name ? `${e.class_name}${e.section ? ` - ${e.section}` : ''}` : '-'}</td>
+          <td>${e.subject_name || '-'}</td>
+          <td>${e.exam_date ? new Date(e.exam_date).toLocaleDateString() : '-'}</td>
+          <td>${e.start_time || '-'}</td>
+          <td>${e.end_time || '-'}</td>
+          <td>${e.room_number || '-'}</td>
+          <td>${e.total_marks ?? '-'}</td>
+          <td>
+            <button class="btn btn-primary" style="padding:6px 10px;margin-right:6px" onclick="editExam(${e.id})">Edit</button>
+            <button class="btn btn-danger" style="padding:6px 10px" onclick="delExam(${e.id})">Delete</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function resetForm() {
+      editId = null;
+      formTitle.textContent = 'Create Exam Schedule';
+      exam_name.value = '';
+      class_id.value = '';
+      renderSubjectOptions();
+      subject_id.value = '';
+      exam_date.value = '';
+      start_time.value = '';
+      end_time.value = '';
+      room_number.value = '';
+      total_marks.value = '';
+    }
+
+    function editExam(id) {
+      const exam = allExams.find(e => Number(e.id) === Number(id));
+      if(!exam) return;
+      editId = id;
+      formTitle.textContent = 'Edit Exam #' + id;
+      exam_name.value = exam.exam_name || '';
+      class_id.value = exam.class_id || '';
+      renderSubjectOptions();
+      subject_id.value = exam.subject_id || '';
+      exam_date.value = exam.exam_date ? exam.exam_date.slice(0, 10) : '';
+      start_time.value = exam.start_time || '';
+      end_time.value = exam.end_time || '';
+      room_number.value = exam.room_number || '';
+      total_marks.value = exam.total_marks || '';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    async function saveExam() {
+      const payload = {
+        exam_name: exam_name.value.trim(),
+        class_id: class_id.value ? Number(class_id.value) : null,
+        subject_id: subject_id.value ? Number(subject_id.value) : null,
+        exam_date: exam_date.value || null,
+        start_time: start_time.value || null,
+        end_time: end_time.value || null,
+        room_number: room_number.value.trim() || null,
+        total_marks: total_marks.value ? Number(total_marks.value) : null
+      };
+
+      if(!payload.exam_name || !payload.class_id || !payload.exam_date) {
+        show('err', 'Exam name, class and date are required');
+        return;
+      }
+
+      const url = editId ? `${apiBase}/api/exam-schedules/${editId}` : `${apiBase}/api/exam-schedules`;
+      const method = editId ? 'PUT' : 'POST';
+
+      try {
+        const res = await fetch(url, {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if(!data.success && !data.id) {
+          show('err', data.message || 'Save failed');
+          return;
+        }
+        show('ok', editId ? 'Exam updated' : 'Exam created');
+        resetForm();
+        loadExams();
+      } catch (err) {
+        show('err', 'Save failed: ' + err.message);
+      }
+    }
+
+    async function delExam(id) {
+      if(!confirm('Delete this exam schedule?')) return;
+      try {
+        const res = await fetch(`${apiBase}/api/exam-schedules/${id}`, { method: 'DELETE' });
+        const data = await res.json();
+        if(!data.success) {
+          show('err', data.message || 'Delete failed');
+          return;
+        }
+        show('ok', 'Exam deleted');
+        loadExams();
+      } catch (err) {
+        show('err', 'Delete failed: ' + err.message);
+      }
+    }
+
+    document.getElementById('searchText').addEventListener('input', renderExams);
+    document.getElementById('class_id').addEventListener('change', renderSubjectOptions);
+
+    loadLookups().then(loadExams);
+  </script>
+</body>
+</html>
+
+

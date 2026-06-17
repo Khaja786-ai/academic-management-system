@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fee Status</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <div class="dashboard">
+    <div class="sidebar">
+      <h3>Academic System</h3>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="timetable.html">Timetable</a>
+      <a href="attendance.html">Attendance</a>
+      <a href="grades.html">Marks</a>
+      <a href="report-card.html">Report Card</a>
+      <a href="assignments.html">Assignments</a>
+      <a href="exam-schedule.html">Exams</a>
+      <a href="course-registration.html">Course Registration</a>
+      <a class="active" href="fee-status.html">Fee Status</a>
+      <a href="announcements.html">Announcements</a>
+      <a href="../profile.html">Profile</a>
+      <a class="logout-link" href="../index.html" onclick="localStorage.clear()">Logout</a>
+    </div>
+
+    <div class="main-content">
+      <div class="top-bar">
+        <h2 class="page-title">Fee Status</h2>
+        <div class="user-info">
+          <span class="user-name" id="userName"></span>
+          
+        </div>
+      </div>
+
+      <div class="content-area">
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:15px;margin-bottom:20px">
+          <div style="background:#fff;border:1px solid #ddd;border-radius:8px;padding:20px;text-align:center">
+            <h3 style="font-size:14px;color:#666">Total Fees</h3>
+            <div id="s1" style="font-size:30px;font-weight:700;color:#2563EB">-</div>
+          </div>
+          <div style="background:#fff;border:1px solid #ddd;border-radius:8px;padding:20px;text-align:center">
+            <h3 style="font-size:14px;color:#666">Paid</h3>
+            <div id="s2" style="font-size:30px;font-weight:700;color:#16A34A">-</div>
+          </div>
+          <div style="background:#fff;border:1px solid #ddd;border-radius:8px;padding:20px;text-align:center">
+            <h3 style="font-size:14px;color:#666">Pending</h3>
+            <div id="s3" style="font-size:30px;font-weight:700;color:#EF4444">-</div>
+          </div>
+        </div>
+
+        <div class="table-container">
+          <table style="width:100%;border-collapse:collapse">
+            <thead>
+              <tr style="background:#f0f0f0">
+                <th style="padding:10px;border:1px solid #ddd;text-align:left">Fee Type</th>
+                <th style="padding:10px;border:1px solid #ddd;text-align:left">Amount</th>
+                <th style="padding:10px;border:1px solid #ddd;text-align:left">Due Date</th>
+                <th style="padding:10px;border:1px solid #ddd;text-align:left">Paid Date</th>
+                <th style="padding:10px;border:1px solid #ddd;text-align:left">Status</th>
+                <th style="padding:10px;border:1px solid #ddd;text-align:left">Action</th>
+              </tr>
+            </thead>
+            <tbody id="tb">
+              <tr><td colspan="6" style="padding:14px;text-align:center">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const api = 'http://localhost:5000';
+    const user = JSON.parse(localStorage.getItem('user'));
+    if(!user || user.role !== 'student') {
+      location.href = '../index.html';
+    }
+    document.getElementById('userName').innerText = user.full_name;
+
+    let myStudent = null;
+    let rows = [];
+
+    function logout() {
+      localStorage.clear();
+      location.href = '../index.html';
+    }
+
+    function toArray(data) {
+      return Array.isArray(data) ? data : ((data && data.value) || []);
+    }
+
+    function showMessage(message, isError) {
+      const old = document.getElementById('feeMsg');
+      if(old) old.remove();
+
+      const msg = document.createElement('div');
+      msg.id = 'feeMsg';
+      msg.textContent = message;
+      msg.style.margin = '0 0 12px 0';
+      msg.style.padding = '10px 12px';
+      msg.style.borderRadius = '8px';
+      msg.style.fontSize = '14px';
+      msg.style.border = isError ? '1px solid #FCA5A5' : '1px solid #86EFAC';
+      msg.style.background = isError ? '#FEF2F2' : '#F0FDF4';
+      msg.style.color = isError ? '#B91C1C' : '#166534';
+      document.querySelector('.content-area').prepend(msg);
+      setTimeout(() => msg.remove(), 4000);
+    }
+
+    async function loadData() {
+      try {
+        const studentsResp = await fetch(api + '/api/students').then(r => r.json());
+        const students = toArray(studentsResp);
+        myStudent = students.find(s => String(s.user_id) === String(user.id)) || null;
+        if(!myStudent) {
+          showMessage('Student profile not found', true);
+          return;
+        }
+
+        const feesResp = await fetch(api + '/api/student-fees?student_id=' + myStudent.id).then(r => r.json());
+        rows = toArray(feesResp);
+
+        const paidCount = rows.filter(x => x.status === 'paid').length;
+        const pendingCount = rows.filter(x => x.status !== 'paid').length;
+
+        document.getElementById('s1').innerText = rows.length;
+        document.getElementById('s2').innerText = paidCount;
+        document.getElementById('s3').innerText = pendingCount;
+
+        renderTable();
+      } catch (e) {
+        showMessage('Failed to load fee data: ' + e.message, true);
+      }
+    }
+
+    function renderTable() {
+      const tb = document.getElementById('tb');
+      if(!rows.length) {
+        tb.innerHTML = '<tr><td colspan="6" style="padding:14px;text-align:center">No fee records</td></tr>';
+        return;
+      }
+
+      tb.innerHTML = rows.map((r, idx) => {
+        const dueDate = r.due_date ? new Date(r.due_date).toLocaleDateString() : '-';
+        const paidDate = r.paid_date ? new Date(r.paid_date).toLocaleDateString() : '-';
+        const canPay = r.status !== 'paid';
+
+        return '<tr>' +
+          '<td style="padding:10px;border:1px solid #ddd">' + (r.fee_type || '-') + '</td>' +
+          '<td style="padding:10px;border:1px solid #ddd">' + (r.amount || 0) + '</td>' +
+          '<td style="padding:10px;border:1px solid #ddd">' + dueDate + '</td>' +
+          '<td style="padding:10px;border:1px solid #ddd">' + paidDate + '</td>' +
+          '<td style="padding:10px;border:1px solid #ddd">' + (r.status || '-') + '</td>' +
+          '<td style="padding:10px;border:1px solid #ddd">' +
+            (canPay
+              ? '<div style="display:flex;gap:6px;align-items:center"><select id="payMethod_' + idx + '" style="padding:6px;border:1px solid #ccc;border-radius:4px"><option value="online">Online</option><option value="card">Card</option><option value="cash">Cash</option><option value="bank_transfer">Bank Transfer</option></select><button onclick="payFee(' + idx + ')" style="background:#2563EB;color:#fff;border:none;padding:6px 10px;border-radius:4px;cursor:pointer">Pay Now</button></div>'
+              : '<span style="color:#16A34A;font-weight:600">Paid</span>') +
+          '</td>' +
+          '</tr>';
+      }).join('');
+    }
+
+    async function payFee(rowIndex) {
+      const fee = rows[rowIndex];
+      if(!fee) {
+        showMessage('Fee record not found', true);
+        return;
+      }
+
+      const methodEl = document.getElementById('payMethod_' + rowIndex);
+      const safeMethod = (methodEl && methodEl.value) ? methodEl.value : 'online';
+      const transactionId = 'TXN' + Date.now();
+      const paidDate = new Date().toISOString().slice(0, 10);
+
+      try {
+        const response = await fetch(api + '/api/fees/' + (fee.id || 0) + '/pay', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            paid_date: paidDate,
+            payment_method: safeMethod,
+            transaction_id: transactionId,
+            student_id: myStudent.id,
+            fee_type: fee.fee_type,
+            amount: fee.amount,
+            due_date: fee.due_date || null
+          })
+        });
+
+        const result = await response.json();
+        if(result.success) {
+          showMessage('Payment successful', false);
+          loadData();
+        } else {
+          showMessage(result.message || 'Payment failed', true);
+        }
+      } catch (e) {
+        showMessage('Payment failed: ' + e.message, true);
+      }
+    }
+
+    loadData();
+  </script>
+</body>
+</html>
+
+
+
+

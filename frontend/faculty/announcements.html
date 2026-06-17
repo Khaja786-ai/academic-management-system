@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Faculty Announcements</title>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <div class="dashboard">
+    <div class="sidebar">
+      <h3>Academic System</h3>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="attendance.html">Attendance</a>
+      <a href="grades.html">Marks Entry</a>
+      <a href="assignments.html">Assignments</a>
+      <a href="class-roster.html">Class Roster</a>
+      <a class="active" href="announcements.html">Announcements</a>
+      <a href="reports.html">Reports</a>
+      <a href="timetable.html">Timetable</a>
+      <a href="../profile.html">Profile</a>
+      <a class="logout-link" href="../index.html" onclick="localStorage.clear()">Logout</a>
+    </div>
+
+    <div class="main-content">
+      <div class="top-bar">
+        <h2 class="page-title">Announcements</h2>
+        <div class="user-info"><span class="user-name" id="userName"></span></div>
+      </div>
+
+      <div class="content-area">
+        <div class="form-card" style="margin-bottom:14px">
+          <h3 style="margin-bottom:10px">Post Announcement</h3>
+          <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px">
+            <div><label>Title</label><input type="text" id="title" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px" /></div>
+            <div><label>Target</label><select id="target_role" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px"><option value="all">All</option><option value="student">Students</option><option value="faculty">Faculty</option></select></div>
+            <div><label>Expiry</label><input type="date" id="expiry_date" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px" /></div>
+            <div style="grid-column:span 3"><label>Content</label><textarea id="content" rows="3" style="width:100%;padding:8px;border:1px solid #ddd;border-radius:6px"></textarea></div>
+          </div>
+          <div style="margin-top:10px"><button onclick="saveAnnouncement()" style="padding:10px 14px;border:none;border-radius:6px;background:#2563EB;color:#fff;cursor:pointer">Publish</button></div>
+          <div id="msg" style="margin-top:10px;font-size:13px"></div>
+        </div>
+
+        <div class="table-container">
+          <table style="width:100%;border-collapse:collapse">
+            <thead><tr style="background:#f0f0f0"><th style="padding:10px;border:1px solid #ddd;text-align:left">Title</th><th style="padding:10px;border:1px solid #ddd;text-align:left">Target</th><th style="padding:10px;border:1px solid #ddd;text-align:left">Created By</th><th style="padding:10px;border:1px solid #ddd;text-align:left">Expiry</th><th style="padding:10px;border:1px solid #ddd;text-align:left">Status</th></tr></thead>
+            <tbody id="tbody"><tr><td colspan="5" style="padding:20px;text-align:center">Loading...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const api = 'http://localhost:5000';
+    const user = JSON.parse(localStorage.getItem('user'));
+    if (!user || user.role !== 'faculty') location.href = '../index.html';
+    document.getElementById('userName').innerText = user.full_name || 'Faculty';
+
+    function toArray(d){ return Array.isArray(d) ? d : ((d && d.value) || []); }
+    function show(m,c){ const el=document.getElementById('msg'); el.style.color=c||'#111'; el.innerText=m||''; }
+
+    async function saveAnnouncement(){
+      const payload = {
+        title: document.getElementById('title').value.trim(),
+        content: document.getElementById('content').value.trim(),
+        target_role: document.getElementById('target_role').value,
+        class_id: null,
+        created_by: user.id,
+        expiry_date: document.getElementById('expiry_date').value || null,
+        is_active: 1
+      };
+      if (!payload.title || !payload.content) {
+        show('Please enter title and content', '#dc2626');
+        return;
+      }
+      try {
+        const res = await fetch(api + '/api/announcements', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) }).then(r => r.json());
+        if (!res.success && !res.id) {
+          show(res.message || 'Unable to publish announcement', '#dc2626');
+          return;
+        }
+        show('Announcement published', '#15803d');
+        document.getElementById('title').value = '';
+        document.getElementById('content').value = '';
+        document.getElementById('expiry_date').value = '';
+        await loadData();
+      } catch (e) {
+        show('Unable to publish announcement', '#dc2626');
+      }
+    }
+
+    async function loadData(){
+      const tbody = document.getElementById('tbody');
+      try {
+        const data = await fetch(api + '/api/announcements').then(r => r.json());
+        const rows = toArray(data).filter(x => x.target_role === 'all' || x.target_role === 'faculty').slice(0, 100);
+        if (!rows.length) {
+          tbody.innerHTML = '<tr><td colspan="5" style="padding:20px;text-align:center">No announcements found</td></tr>';
+          return;
+        }
+        tbody.innerHTML = rows.map(x => `<tr><td style="padding:10px;border:1px solid #ddd">${x.title || '-'}</td><td style="padding:10px;border:1px solid #ddd">${x.target_role || '-'}</td><td style="padding:10px;border:1px solid #ddd">${x.created_by_name || '-'}</td><td style="padding:10px;border:1px solid #ddd">${(x.expiry_date || '').slice(0,10) || '-'}</td><td style="padding:10px;border:1px solid #ddd">${Number(x.is_active) ? 'Active' : 'Inactive'}</td></tr>`).join('');
+      } catch (e) {
+        tbody.innerHTML = '<tr><td colspan="5" style="padding:20px;text-align:center;color:#dc2626">Unable to load announcements</td></tr>';
+      }
+    }
+
+    loadData();
+  </script>
+</body>
+</html>
+

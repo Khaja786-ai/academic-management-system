@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Timetable</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <div class="dashboard">
+    <div class="sidebar">
+      <h3>Academic System</h3>
+      <a href="dashboard.html">Dashboard</a>
+      <a class="active" href="timetable.html">Timetable</a>
+      <a href="attendance.html">Attendance</a>
+      <a href="grades.html">Marks</a>
+      <a href="report-card.html">Report Card</a>
+      <a href="assignments.html">Assignments</a>
+      <a href="exam-schedule.html">Exams</a>
+      <a href="course-registration.html">Course Registration</a>
+      <a href="fee-status.html">Fee Status</a>
+      <a href="announcements.html">Announcements</a>
+      <a href="../profile.html">Profile</a>
+      <a class="logout-link" href="../index.html" onclick="localStorage.clear()">Logout</a>
+    </div>
+
+    <div class="main-content">
+      <div class="top-bar">
+        <h2 class="page-title">Timetable</h2>
+        <div class="user-info">
+          <span class="user-name" id="userName"></span>
+          
+        </div>
+      </div>
+
+      <div class="content-area">
+        <div class="card" style="margin-bottom:15px;padding:12px 14px;background:#EFF6FF;border:1px solid #BFDBFE;color:#1E40AF">
+          Core subjects are always shown. Your selected elective appears automatically.
+        </div>
+
+        <div class="table-container">
+          <table style="width:100%;border-collapse:collapse">
+            <thead>
+              <tr style="background:#f0f0f0">
+                <th style="padding:10px;border:1px solid #ddd;text-align:left">Day</th>
+                <th style="padding:10px;border:1px solid #ddd;text-align:left">Time</th>
+                <th style="padding:10px;border:1px solid #ddd;text-align:left">Subject</th>
+                <th style="padding:10px;border:1px solid #ddd;text-align:left">Faculty</th>
+                <th style="padding:10px;border:1px solid #ddd;text-align:left">Room</th>
+              </tr>
+            </thead>
+            <tbody id="tb"><tr><td colspan="5" style="padding:14px;text-align:center">Loading...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const api = 'http://localhost:5000';
+    const user = JSON.parse(localStorage.getItem('user'));
+    if(!user || user.role !== 'student') {
+      location.href = '../index.html';
+    }
+    document.getElementById('userName').innerText = user.full_name;
+
+    function logout() {
+      localStorage.clear();
+      location.href = '../index.html';
+    }
+
+    function toArray(data) {
+      return Array.isArray(data) ? data : ((data && data.value) || []);
+    }
+
+    const dayOrder = {
+      Monday: 1,
+      Tuesday: 2,
+      Wednesday: 3,
+      Thursday: 4,
+      Friday: 5,
+      Saturday: 6,
+      Sunday: 7
+    };
+
+    async function loadData() {
+      try {
+        const [studentsD, timetableD, subjectsD, regsD] = await Promise.all([
+          fetch(api + '/api/students').then(r => r.json()),
+          fetch(api + '/api/timetable').then(r => r.json()),
+          fetch(api + '/api/subjects').then(r => r.json()),
+          fetch(api + '/api/course-registrations', { headers: { 'x-user-id': String(user.id) } }).then(r => r.json())
+        ]);
+
+        const students = toArray(studentsD);
+        const me = students.find(s => String(s.user_id) === String(user.id));
+        if(!me) {
+          document.getElementById('tb').innerHTML = '<tr><td colspan="5" style="padding:14px;text-align:center">Student profile not found</td></tr>';
+          return;
+        }
+
+        const timetableRows = toArray(timetableD).filter(x => String(x.class_id) === String(me.class_id));
+        const subjects = toArray(subjectsD);
+        const subjectMap = new Map(subjects.map(s => [String(s.id), s]));
+
+        const regs = Array.isArray(regsD) ? regsD : [];
+        const approvedElectiveSet = new Set(
+          regs
+            .filter(r => r.status === 'approved')
+            .map(r => String(r.subject_id))
+        );
+
+        // Keep core subjects + selected elective only.
+        const filtered = timetableRows.filter(row => {
+          if(!row.subject_id) return true;
+          const subj = subjectMap.get(String(row.subject_id));
+          if(!subj) return true;
+          if(Number(subj.is_elective) !== 1) return true;
+          return approvedElectiveSet.has(String(row.subject_id));
+        });
+
+        const rows = filtered.sort((a, b) => {
+          const dayDiff = (dayOrder[a.day_of_week] || 9) - (dayOrder[b.day_of_week] || 9);
+          if(dayDiff !== 0) return dayDiff;
+          return String(a.start_time || '').localeCompare(String(b.start_time || ''));
+        });
+
+        const tb = document.getElementById('tb');
+        tb.innerHTML = rows.length
+          ? rows.map(r => '<tr>' +
+              '<td style="padding:10px;border:1px solid #ddd">' + (r.day_of_week || '-') + '</td>' +
+              '<td style="padding:10px;border:1px solid #ddd">' + (r.start_time || '-') + ' - ' + (r.end_time || '-') + '</td>' +
+              '<td style="padding:10px;border:1px solid #ddd">' + (r.subject_name || '-') + '</td>' +
+              '<td style="padding:10px;border:1px solid #ddd">' + (r.faculty_name || r.faculty_code || '-') + '</td>' +
+              '<td style="padding:10px;border:1px solid #ddd">' + (r.room_number || '-') + '</td>' +
+            '</tr>').join('')
+          : '<tr><td colspan="5" style="padding:14px;text-align:center">No timetable records for selected subjects</td></tr>';
+      } catch (e) {
+        console.log(e);
+      }
+    }
+
+    loadData();
+  </script>
+</body>
+</html>
+
+
+
+

@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <div class="dashboard">
+    <div class="sidebar">
+      <h3>Academic System</h3>
+      <a class="active" href="dashboard.html">Dashboard</a>
+      <a href="timetable.html">Timetable</a>
+      <a href="attendance.html">Attendance</a>
+      <a href="grades.html">Marks</a>
+      <a href="report-card.html">Report Card</a>
+      <a href="assignments.html">Assignments</a>
+      <a href="exam-schedule.html">Exams</a>
+      <a href="course-registration.html">Course Registration</a>
+      <a href="fee-status.html">Fee Status</a>
+      <a href="announcements.html">Announcements</a>
+      <a href="../profile.html">Profile</a>
+      <a class="logout-link" href="../index.html" onclick="localStorage.clear()">Logout</a>
+    </div>
+
+    <div class="main-content">
+      <div class="top-bar">
+        <h2 class="page-title">Dashboard</h2>
+        <div class="user-info">
+          <span class="user-name" id="userName"></span>
+          
+        </div>
+      </div>
+
+      <div class="content-area">
+        <div style="background:#fff;border:1px solid #ddd;border-radius:8px;padding:16px;margin-bottom:20px">
+          <h3 style="margin:0 0 12px">Student Details</h3>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">
+            <div style="padding:10px;border:1px solid #eee;border-radius:6px"><div style="font-size:12px;color:#666">Name</div><div id="d_name" style="font-weight:600">-</div></div>
+            <div style="padding:10px;border:1px solid #eee;border-radius:6px"><div style="font-size:12px;color:#666">Student ID</div><div id="d_student_id" style="font-weight:600">-</div></div>
+            <div style="padding:10px;border:1px solid #eee;border-radius:6px"><div style="font-size:12px;color:#666">Roll Number</div><div id="d_roll" style="font-weight:600">-</div></div>
+            <div style="padding:10px;border:1px solid #eee;border-radius:6px"><div style="font-size:12px;color:#666">Class</div><div id="d_class" style="font-weight:600">-</div></div>
+            <div style="padding:10px;border:1px solid #eee;border-radius:6px"><div style="font-size:12px;color:#666">Email</div><div id="d_email" style="font-weight:600">-</div></div>
+            <div style="padding:10px;border:1px solid #eee;border-radius:6px"><div style="font-size:12px;color:#666">Phone</div><div id="d_phone" style="font-weight:600">-</div></div>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:15px;margin-bottom:25px">
+          <div style="background:white;border:1px solid #ddd;border-radius:8px;padding:20px;text-align:center">
+            <h3 style="font-size:14px;color:#666;margin:0 0 8px">Today's Classes</h3>
+            <div id="stat1" style="font-size:30px;font-weight:700;color:#2563EB">-</div>
+          </div>
+          <div style="background:white;border:1px solid #ddd;border-radius:8px;padding:20px;text-align:center">
+            <h3 style="font-size:14px;color:#666;margin:0 0 8px">Attendance %</h3>
+            <div id="stat2" style="font-size:30px;font-weight:700;color:#2563EB">-</div>
+          </div>
+          <div style="background:white;border:1px solid #ddd;border-radius:8px;padding:20px;text-align:center">
+            <h3 style="font-size:14px;color:#666;margin:0 0 8px">Pending Assignments</h3>
+            <div id="stat3" style="font-size:30px;font-weight:700;color:#F59E0B">-</div>
+          </div>
+          <div style="background:white;border:1px solid #ddd;border-radius:8px;padding:20px;text-align:center">
+            <h3 style="font-size:14px;color:#666;margin:0 0 8px">Pending Fees</h3>
+            <div id="stat4" style="font-size:30px;font-weight:700;color:#EF4444">-</div>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:20px">
+          <div>
+            <h3>Upcoming Exams</h3>
+            <table style="width:100%;border-collapse:collapse">
+              <thead>
+                <tr style="background:#f0f0f0">
+                  <th style="padding:10px;border:1px solid #ddd;text-align:left">Exam</th>
+                  <th style="padding:10px;border:1px solid #ddd;text-align:left">Subject</th>
+                  <th style="padding:10px;border:1px solid #ddd;text-align:left">Date</th>
+                </tr>
+              </thead>
+              <tbody id="examTable"><tr><td colspan="3" style="padding:14px;text-align:center">Loading...</td></tr></tbody>
+            </table>
+          </div>
+          <div>
+            <h3>Recent Announcements</h3>
+            <table style="width:100%;border-collapse:collapse">
+              <thead>
+                <tr style="background:#f0f0f0">
+                  <th style="padding:10px;border:1px solid #ddd;text-align:left">Title</th>
+                  <th style="padding:10px;border:1px solid #ddd;text-align:left">Target</th>
+                </tr>
+              </thead>
+              <tbody id="annTable"><tr><td colspan="2" style="padding:14px;text-align:center">Loading...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const api = 'http://localhost:5000';
+    const user = JSON.parse(localStorage.getItem('user'));
+    if(!user || user.role !== 'student') location.href = '../index.html';
+    document.getElementById('userName').innerText = user.full_name;
+
+    function logout() { localStorage.clear(); location.href = '../index.html'; }
+    function toArray(d){ return Array.isArray(d) ? d : ((d && d.value) || []); }
+
+    async function loadData() {
+      try {
+        const [studentsD, ttD, attD, asgD, subD, feeD, examD, annD] = await Promise.all([
+          fetch(api + '/api/students').then(r=>r.json()),
+          fetch(api + '/api/timetable').then(r=>r.json()),
+          fetch(api + '/api/attendance').then(r=>r.json()),
+          fetch(api + '/api/assignments').then(r=>r.json()),
+          fetch(api + '/api/submissions').then(r=>r.json()),
+          fetch(api + '/api/fees').then(r=>r.json()),
+          fetch(api + '/api/exam-schedules').then(r=>r.json()),
+          fetch(api + '/api/announcements').then(r=>r.json())
+        ]);
+
+        const students = toArray(studentsD);
+        const me = students.find(s => String(s.user_id) === String(user.id));
+        if(!me) return;
+
+        document.getElementById('d_name').innerText = me.full_name || user.full_name || '-';
+        document.getElementById('d_student_id').innerText = me.student_id || '-';
+        document.getElementById('d_roll').innerText = me.roll_number || '-';
+        document.getElementById('d_class').innerText = me.class_name ? (me.class_name + (me.section ? ' - ' + me.section : '')) : '-';
+        document.getElementById('d_email').innerText = me.email || user.email || '-';
+        document.getElementById('d_phone').innerText = me.phone || '-';
+
+        const tt = toArray(ttD).filter(x => String(x.class_id) === String(me.class_id));
+        const att = toArray(attD).filter(x => String(x.student_row_id) === String(me.id));
+        const asg = toArray(asgD).filter(x => String(x.class_id) === String(me.class_id));
+        const subs = toArray(subD).filter(x => String(x.student_id) === String(me.id));
+        const fees = toArray(feeD).filter(x => String(x.student_id) === String(me.student_id));
+        const exams = toArray(examD).filter(x => String(x.class_id) === String(me.class_id));
+        const anns = toArray(annD).filter(a => a.is_active && (a.target_role === 'all' || a.target_role === 'student'));
+
+        const dayName = new Date().toLocaleDateString('en-US', { weekday: 'long' });
+        const todaysClasses = tt.filter(x => x.day_of_week === dayName).length;
+        const present = att.filter(x => x.status === 'present').length;
+        const attPct = att.length ? Math.round((present / att.length) * 100) : 0;
+        const submittedIds = new Set(subs.map(x => String(x.assignment_id)));
+        const pendingAssignments = asg.filter(x => !submittedIds.has(String(x.id))).length;
+        const pendingFees = fees.filter(x => x.status !== 'paid').length;
+
+        document.getElementById('stat1').innerText = todaysClasses;
+        document.getElementById('stat2').innerText = attPct + '%';
+        document.getElementById('stat3').innerText = pendingAssignments;
+        document.getElementById('stat4').innerText = pendingFees;
+
+        const examTable = document.getElementById('examTable');
+        const upcoming = exams
+          .filter(x => x.exam_date && new Date(x.exam_date) >= new Date(new Date().toDateString()))
+          .sort((a,b)=>new Date(a.exam_date)-new Date(b.exam_date))
+          .slice(0,5);
+        examTable.innerHTML = upcoming.length
+          ? upcoming.map(x => '<tr><td style="padding:10px;border:1px solid #ddd">'+(x.exam_name||'-')+'</td><td style="padding:10px;border:1px solid #ddd">'+(x.subject_name||'-')+'</td><td style="padding:10px;border:1px solid #ddd">'+new Date(x.exam_date).toLocaleDateString()+'</td></tr>').join('')
+          : '<tr><td colspan="3" style="padding:14px;text-align:center">No upcoming exams</td></tr>';
+
+        const annTable = document.getElementById('annTable');
+        annTable.innerHTML = anns.length
+          ? anns.slice(0,6).map(x => '<tr><td style="padding:10px;border:1px solid #ddd">'+(x.title||'-')+'</td><td style="padding:10px;border:1px solid #ddd">'+(x.target_role||'-')+'</td></tr>').join('')
+          : '<tr><td colspan="2" style="padding:14px;text-align:center">No announcements</td></tr>';
+      } catch (e) {
+        console.log(e);
+      }
+    }
+
+    loadData();
+  </script>
+</body>
+</html>
+
+
+
+

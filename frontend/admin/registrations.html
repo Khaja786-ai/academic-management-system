@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Registration Requests</title>
+  <link rel="stylesheet" href="../style.css" />
+  <style>
+    .panel { background: #fff; border: 1px solid #e6e9ee; border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .row input, .row select { padding: 10px; border: 1px solid #d6dbe4; border-radius: 8px; min-width: 220px; }
+    .item { background: #fff; border: 1px solid #e6e9ee; border-radius: 10px; padding: 16px; margin-bottom: 14px; }
+    .item h4 { margin: 0 0 8px; }
+    .meta { color: #5f6b7a; font-size: 13px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-top: 10px; }
+    .kv { background: #f8fafc; border: 1px solid #ecf0f4; border-radius: 8px; padding: 8px; }
+    .k { font-size: 11px; color: #6b7280; text-transform: uppercase; }
+    .v { font-size: 14px; color: #111827; margin-top: 2px; word-break: break-word; }
+    .actions { display: flex; gap: 10px; margin-top: 12px; }
+    .btn-ok, .btn-no { border: 0; border-radius: 8px; padding: 10px 14px; cursor: pointer; color: #fff; }
+    .btn-ok { background: #198754; }
+    .btn-no { background: #dc3545; }
+    .msg-ok, .msg-err { display: none; padding: 10px; border-radius: 8px; margin-bottom: 12px; }
+    .msg-ok { background: #e8f7ee; color: #0f5132; border: 1px solid #b8e2c9; }
+    .msg-err { background: #fdecec; color: #842029; border: 1px solid #f5c2c7; }
+    .empty { color: #6b7280; }
+    textarea { width: 100%; min-height: 80px; border: 1px solid #d6dbe4; border-radius: 8px; padding: 8px; margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="dashboard">
+    <div class="sidebar">
+      <h3>Academic System</h3>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="users.html">Users</a>
+      <a href="classes.html">Classes</a>
+      <a href="timetable.html">Timetable</a>
+      <a href="student-subjects.html">Student Subjects</a>
+      <a href="fees.html">Fees</a>
+      <a href="exams.html">Exams schedule</a>
+      <a href="reports.html">Reports</a>
+      <a href="announcements.html">Announcements</a>
+      <a href="parent-linking.html">Parent Linking</a>
+      <a class="active" href="registrations.html">Registrations</a>
+      <a href="backup.html">Backup</a>
+      <a href="../profile.html">Profile</a>
+      <a class="logout-link" href="../index.html" onclick="localStorage.clear()">Logout</a>
+    </div>
+
+    <div class="main-content">
+      <div class="top-bar">
+        <h2>Registration Requests</h2>
+        <span class="top-user" id="userName"></span>
+      </div>
+
+      <div id="msgOk" class="msg-ok"></div>
+      <div id="msgErr" class="msg-err"></div>
+
+      <div class="panel">
+        <div class="row">
+          <select id="typeFilter">
+            <option value="">All types</option>
+            <option value="student">Student</option>
+            <option value="faculty">Faculty</option>
+          </select>
+          <input id="searchText" type="text" placeholder="Search name or email" />
+        </div>
+      </div>
+
+      <div id="list"></div>
+    </div>
+  </div>
+
+  <script>
+    const apiBase = 'http://localhost:5000';
+    const user = JSON.parse(localStorage.getItem('user'));
+    if (!user || user.role !== 'admin') {
+      window.location.href = '../index.html';
+    } else {
+      document.getElementById('userName').innerText = user.full_name;
+    }
+
+    let registrations = [];
+
+    function showOk(msg) {
+      const el = document.getElementById('msgOk');
+      el.style.display = 'block';
+      el.textContent = msg;
+      setTimeout(() => { el.style.display = 'none'; }, 5000);
+    }
+
+    function showErr(msg) {
+      const el = document.getElementById('msgErr');
+      el.style.display = 'block';
+      el.textContent = msg;
+      setTimeout(() => { el.style.display = 'none'; }, 5000);
+    }
+
+    async function loadRegistrations() {
+      try {
+        const res = await fetch(`${apiBase}/api/pending-registrations`, {
+          headers: { 'x-user-id': String(user.id) }
+        });
+        const data = await res.json();
+        if (!Array.isArray(data)) {
+          showErr(data.message || 'Unable to load registrations');
+          return;
+        }
+        registrations = data;
+        render();
+      } catch (err) {
+        showErr('Unable to load registrations: ' + err.message);
+      }
+    }
+
+    function render() {
+      const type = document.getElementById('typeFilter').value;
+      const q = document.getElementById('searchText').value.trim().toLowerCase();
+      const list = document.getElementById('list');
+
+      const filtered = registrations.filter(r => {
+        const typeOk = !type || r.registration_type === type;
+        const textOk = !q || (r.full_name || '').toLowerCase().includes(q) || (r.email || '').toLowerCase().includes(q);
+        return typeOk && textOk;
+      });
+
+      if (!filtered.length) {
+        list.innerHTML = '<div class="panel empty">No pending registrations.</div>';
+        return;
+      }
+
+      list.innerHTML = filtered.map(r => `
+        <div class="item" id="row-${r.id}">
+          <h4>${r.full_name}</h4>
+          <div class="meta">${r.registration_type.toUpperCase()} | Submitted: ${new Date(r.submitted_at).toLocaleString()}</div>
+          <div class="grid">
+            <div class="kv"><div class="k">Personal Email</div><div class="v">${r.email || '-'}</div></div>
+            <div class="kv"><div class="k">Phone</div><div class="v">${r.phone || '-'}</div></div>
+            <div class="kv"><div class="k">Address</div><div class="v">${r.address || '-'}</div></div>
+            ${r.registration_type === 'student'
+              ? `<div class="kv"><div class="k">DOB</div><div class="v">${r.date_of_birth || '-'}</div></div>
+                 <div class="kv"><div class="k">Gender</div><div class="v">${r.gender || '-'}</div></div>
+                 <div class="kv"><div class="k">Father Name</div><div class="v">${r.father_name || '-'}</div></div>
+                 <div class="kv"><div class="k">Mother Name</div><div class="v">${r.mother_name || '-'}</div></div>`
+              : `<div class="kv"><div class="k">Qualification</div><div class="v">${r.qualification || '-'}</div></div>
+                 <div class="kv"><div class="k">Specialization</div><div class="v">${r.specialization || '-'}</div></div>
+                 <div class="kv"><div class="k">Experience</div><div class="v">${r.experience_years || 0} years</div></div>
+                 <div class="kv"><div class="k">Designation</div><div class="v">${r.designation || '-'}</div></div>`
+            }
+          </div>
+          <textarea id="reason-${r.id}" placeholder="Optional rejection reason"></textarea>
+          <div class="actions">
+            <button class="btn-ok" onclick="approve(${r.id})">Approve</button>
+            <button class="btn-no" onclick="rejectReq(${r.id})">Reject</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function approve(id) {
+      try {
+        const res = await fetch(`${apiBase}/api/approve-registration`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-user-id': String(user.id)
+          },
+          body: JSON.stringify({ registration_id: id })
+        });
+        const data = await res.json();
+        if (!data.success) {
+          showErr(data.message || 'Approval failed');
+          return;
+        }
+        const info = data.college_email ? ` Assigned college email: ${data.college_email}` : '';
+        showOk(`Registration approved.${info}`);
+        await loadRegistrations();
+      } catch (err) {
+        showErr('Approval failed: ' + err.message);
+      }
+    }
+
+    async function rejectReq(id) {
+      try {
+        const reason = document.getElementById(`reason-${id}`).value.trim();
+        const res = await fetch(`${apiBase}/api/reject-registration`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-user-id': String(user.id)
+          },
+          body: JSON.stringify({ registration_id: id, reason })
+        });
+        const data = await res.json();
+        if (!data.success) {
+          showErr(data.message || 'Rejection failed');
+          return;
+        }
+        showOk('Registration rejected.');
+        await loadRegistrations();
+      } catch (err) {
+        showErr('Rejection failed: ' + err.message);
+      }
+    }
+
+    document.getElementById('typeFilter').addEventListener('change', render);
+    document.getElementById('searchText').addEventListener('input', render);
+    loadRegistrations();
+  </script>
+</body>
+</html>
+
+

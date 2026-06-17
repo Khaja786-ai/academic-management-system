@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Faculty Class Roster</title>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <div class="dashboard">
+    <div class="sidebar">
+      <h3>Academic System</h3>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="attendance.html">Attendance</a>
+      <a href="grades.html">Marks Entry</a>
+      <a href="assignments.html">Assignments</a>
+      <a class="active" href="class-roster.html">Class Roster</a>
+      <a href="announcements.html">Announcements</a>
+      <a href="reports.html">Reports</a>
+      <a href="timetable.html">Timetable</a>
+      <a href="../profile.html">Profile</a>
+      <a class="logout-link" href="../index.html" onclick="localStorage.clear()">Logout</a>
+    </div>
+
+    <div class="main-content">
+      <div class="top-bar">
+        <h2 class="page-title">Class Roster</h2>
+        <div class="user-info"><span class="user-name" id="userName"></span></div>
+      </div>
+
+      <div class="content-area">
+        <div style="background:#fff;border:1px solid #ddd;border-radius:8px;padding:12px;margin-bottom:12px;display:flex;gap:10px;align-items:end;flex-wrap:wrap">
+          <div>
+            <label style="font-size:13px;color:#666">Class</label>
+            <select id="classFilter" style="display:block;min-width:220px;padding:8px;border:1px solid #ddd;border-radius:6px"></select>
+          </div>
+        </div>
+
+        <div class="table-container">
+          <table style="width:100%;border-collapse:collapse">
+            <thead>
+              <tr style="background:#f0f0f0">
+                <th style="padding:10px;border:1px solid #ddd;text-align:left">Student ID</th>
+                <th style="padding:10px;border:1px solid #ddd;text-align:left">Student Name</th>
+                <th style="padding:10px;border:1px solid #ddd;text-align:left">Class</th>
+                <th style="padding:10px;border:1px solid #ddd;text-align:left">Section</th>
+                <th style="padding:10px;border:1px solid #ddd;text-align:left">Phone</th>
+              </tr>
+            </thead>
+            <tbody id="tbody"><tr><td colspan="5" style="padding:20px;text-align:center">Loading...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const api = 'http://localhost:5000';
+    const user = JSON.parse(localStorage.getItem('user'));
+    if (!user || user.role !== 'faculty') location.href = '../index.html';
+    document.getElementById('userName').innerText = user.full_name || 'Faculty';
+
+    let classes = [];
+    let students = [];
+    let subjects = [];
+    let faculty = null;
+
+    function toArray(d){ return Array.isArray(d) ? d : ((d && d.value) || []); }
+
+    async function bootstrap(){
+      try {
+        const [facultyD, classesD, studentsD, subjectsD] = await Promise.all([
+          fetch(api + '/api/faculty').then(r => r.json()),
+          fetch(api + '/api/classes').then(r => r.json()),
+          fetch(api + '/api/students').then(r => r.json()),
+          fetch(api + '/api/subjects').then(r => r.json())
+        ]);
+        faculty = toArray(facultyD).find(x => String(x.user_id) === String(user.id)) || null;
+        classes = toArray(classesD);
+        students = toArray(studentsD);
+        subjects = toArray(subjectsD);
+
+        if (!faculty) {
+          document.getElementById('tbody').innerHTML = '<tr><td colspan="5" style="padding:20px;text-align:center">Faculty profile not found</td></tr>';
+          return;
+        }
+
+        const classIds = [...new Set(subjects.filter(s => String(s.faculty_id) === String(faculty.id) && s.class_id).map(s => Number(s.class_id)))];
+        const classFilter = document.getElementById('classFilter');
+        const options = classIds.map(id => {
+          const c = classes.find(x => String(x.id) === String(id));
+          const label = c ? `${c.class_name || '-'}${c.section ? ' - ' + c.section : ''}` : `Class ${id}`;
+          return `<option value="${id}">${label}</option>`;
+        });
+        classFilter.innerHTML = options.length ? `<option value="all">All Assigned Classes</option>${options.join('')}` : '<option value="">No assigned classes</option>';
+        classFilter.onchange = render;
+        render();
+      } catch (e) {
+        document.getElementById('tbody').innerHTML = '<tr><td colspan="5" style="padding:20px;text-align:center;color:#dc2626">Unable to load class roster</td></tr>';
+      }
+    }
+
+    function render(){
+      if (!faculty) return;
+      const classIds = [...new Set(subjects.filter(s => String(s.faculty_id) === String(faculty.id) && s.class_id).map(s => Number(s.class_id)))];
+      const selected = document.getElementById('classFilter').value;
+      const allowedIds = selected && selected !== 'all' ? [Number(selected)] : classIds;
+      const rows = students.filter(st => st.class_id && allowedIds.includes(Number(st.class_id)));
+      const tbody = document.getElementById('tbody');
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="5" style="padding:20px;text-align:center">No students found for selected class</td></tr>';
+        return;
+      }
+      tbody.innerHTML = rows.map(st => `<tr><td style="padding:10px;border:1px solid #ddd">${st.student_id || '-'}</td><td style="padding:10px;border:1px solid #ddd">${st.full_name || '-'}</td><td style="padding:10px;border:1px solid #ddd">${st.class_name || '-'}</td><td style="padding:10px;border:1px solid #ddd">${st.section || '-'}</td><td style="padding:10px;border:1px solid #ddd">${st.phone || '-'}</td></tr>`).join('');
+    }
+
+    bootstrap();
+  </script>
+</body>
+</html>
+

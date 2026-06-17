@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Assignments</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <div class="dashboard">
+    <div class="sidebar">
+      <h3>Academic System</h3>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="timetable.html">Timetable</a>
+      <a href="attendance.html">Attendance</a>
+      <a href="grades.html">Marks</a>
+      <a href="report-card.html">Report Card</a>
+      <a class="active" href="assignments.html">Assignments</a>
+      <a href="exam-schedule.html">Exams</a>
+      <a href="course-registration.html">Course Registration</a>
+      <a href="fee-status.html">Fee Status</a>
+      <a href="announcements.html">Announcements</a>
+      <a href="../profile.html">Profile</a>
+      <a class="logout-link" href="../index.html" onclick="localStorage.clear()">Logout</a>
+    </div>
+
+    <div class="main-content">
+      <div class="top-bar">
+        <h2 class="page-title">Assignments</h2>
+        <div class="user-info">
+          <span class="user-name" id="userName"></span>
+          
+        </div>
+      </div>
+
+      <div class="content-area">
+        <div id="msg" style="display:none;padding:10px;border-radius:8px;margin-bottom:12px"></div>
+        <div class="table-container">
+          <table style="width:100%;border-collapse:collapse">
+            <thead>
+              <tr style="background:#f0f0f0">
+                <th style="padding:10px;border:1px solid #ddd;text-align:left">Title</th>
+                <th style="padding:10px;border:1px solid #ddd;text-align:left">Subject</th>
+                <th style="padding:10px;border:1px solid #ddd;text-align:left">Due Date</th>
+                <th style="padding:10px;border:1px solid #ddd;text-align:left">Marks</th>
+                <th style="padding:10px;border:1px solid #ddd;text-align:left">Status</th>
+                <th style="padding:10px;border:1px solid #ddd;text-align:left">Action</th>
+              </tr>
+            </thead>
+            <tbody id="tb"><tr><td colspan="6" style="padding:14px;text-align:center">Loading...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const api = 'http://localhost:5000';
+    const user = JSON.parse(localStorage.getItem('user'));
+    if(!user || user.role !== 'student') {
+      location.href = '../index.html';
+    }
+    document.getElementById('userName').innerText = user.full_name;
+
+    let studentId = null;
+    let assignments = [];
+    let submissionsMap = new Map();
+
+    function logout() {
+      localStorage.clear();
+      location.href = '../index.html';
+    }
+
+    function toArray(data) {
+      return Array.isArray(data) ? data : ((data && data.value) || []);
+    }
+
+    function showMessage(text, isError) {
+      const msg = document.getElementById('msg');
+      msg.style.display = 'block';
+      msg.textContent = text;
+      msg.style.border = isError ? '1px solid #FCA5A5' : '1px solid #86EFAC';
+      msg.style.background = isError ? '#FEF2F2' : '#F0FDF4';
+      msg.style.color = isError ? '#B91C1C' : '#166534';
+      setTimeout(() => { msg.style.display = 'none'; }, 4000);
+    }
+
+    async function loadData() {
+      try {
+        const [studentsD, assignmentsD, submissionsD] = await Promise.all([
+          fetch(api + '/api/students').then(r => r.json()),
+          fetch(api + '/api/assignments').then(r => r.json()),
+          fetch(api + '/api/submissions').then(r => r.json())
+        ]);
+
+        const students = toArray(studentsD);
+        const me = students.find(s => String(s.user_id) === String(user.id));
+        if(!me) {
+          showMessage('Student profile not found', true);
+          return;
+        }
+        studentId = me.id;
+
+        assignments = toArray(assignmentsD).filter(a => String(a.class_id) === String(me.class_id));
+        const submissions = toArray(submissionsD).filter(s => String(s.student_id) === String(studentId));
+        submissionsMap = new Map(submissions.map(s => [String(s.assignment_id), s]));
+        renderTable();
+      } catch (e) {
+        showMessage('Failed to load assignments: ' + e.message, true);
+      }
+    }
+
+    function renderTable() {
+      const tb = document.getElementById('tb');
+      if(!assignments.length) {
+        tb.innerHTML = '<tr><td colspan="6" style="padding:14px;text-align:center">No assignments</td></tr>';
+        return;
+      }
+
+      tb.innerHTML = assignments.map((a, idx) => {
+        const sub = submissionsMap.get(String(a.id));
+        const status = sub ? 'Submitted' : 'Pending';
+        const link = sub && sub.attachment_url
+          ? '<a href="' + api + sub.attachment_url + '" target="_blank" style="color:#2563EB">View PDF</a>'
+          : '';
+
+        return '<tr>' +
+          '<td style="padding:10px;border:1px solid #ddd">' + (a.title || '-') + '</td>' +
+          '<td style="padding:10px;border:1px solid #ddd">' + (a.subject_name || '-') + '</td>' +
+          '<td style="padding:10px;border:1px solid #ddd">' + (a.due_date ? new Date(a.due_date).toLocaleString() : '-') + '</td>' +
+          '<td style="padding:10px;border:1px solid #ddd">' + (a.total_marks || '-') + '</td>' +
+          '<td style="padding:10px;border:1px solid #ddd">' + status + (link ? '<br>' + link : '') + '</td>' +
+          '<td style="padding:10px;border:1px solid #ddd">' +
+            '<textarea id="txt_' + idx + '" rows="2" placeholder="Submission note..." style="width:100%;padding:6px;border:1px solid #ddd;border-radius:4px;margin-bottom:6px"></textarea>' +
+            '<input id="pdf_' + idx + '" type="file" accept="application/pdf" style="display:block;margin-bottom:6px" />' +
+            '<button onclick="submitAssignment(' + a.id + ',' + idx + ')" style="background:#2563EB;color:#fff;border:none;padding:6px 10px;border-radius:4px;cursor:pointer">' + (sub ? 'Update' : 'Submit') + '</button>' +
+          '</td>' +
+          '</tr>';
+      }).join('');
+    }
+
+    async function submitAssignment(assignmentId, idx) {
+      if(!studentId) {
+        showMessage('Student not identified', true);
+        return;
+      }
+
+      const text = (document.getElementById('txt_' + idx).value || '').trim();
+      const fileInput = document.getElementById('pdf_' + idx);
+      const file = fileInput && fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
+
+      let attachmentUrl = null;
+
+      try {
+        if(file) {
+          if(file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+            showMessage('Only PDF file is allowed', true);
+            return;
+          }
+
+          const base64 = await readFileAsDataURL(file);
+          const uploadResp = await fetch(api + '/api/submissions/upload-pdf', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ fileName: file.name, contentBase64: base64 })
+          }).then(r => r.json());
+
+          if(!uploadResp.success) {
+            showMessage(uploadResp.message || 'PDF upload failed', true);
+            return;
+          }
+
+          attachmentUrl = uploadResp.url;
+        }
+
+        if(!text && !attachmentUrl) {
+          showMessage('Add submission note or PDF before submit', true);
+          return;
+        }
+
+        const payload = {
+          assignment_id: assignmentId,
+          student_id: studentId,
+          submission_text: text || null,
+          attachment_url: attachmentUrl || null
+        };
+
+        const saveResp = await fetch(api + '/api/submissions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }).then(r => r.json());
+
+        if(saveResp.success || saveResp.insertId || saveResp.updated) {
+          showMessage('Submission saved successfully', false);
+          loadData();
+        } else {
+          showMessage(saveResp.message || 'Submission failed', true);
+        }
+      } catch (e) {
+        showMessage('Submission failed: ' + e.message, true);
+      }
+    }
+
+    function readFileAsDataURL(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('Failed to read file'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    loadData();
+  </script>
+</body>
+</html>
+
+
+
+

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Faculty Reports</title>
+  <link rel="stylesheet" href="../style.css" />
+</head>
+<body>
+  <div class="dashboard">
+    <div class="sidebar">
+      <h3>Academic System</h3>
+      <a href="dashboard.html">Dashboard</a>
+      <a href="attendance.html">Attendance</a>
+      <a href="grades.html">Marks Entry</a>
+      <a href="assignments.html">Assignments</a>
+      <a href="class-roster.html">Class Roster</a>
+      <a href="announcements.html">Announcements</a>
+      <a class="active" href="reports.html">Reports</a>
+      <a href="timetable.html">Timetable</a>
+      <a href="../profile.html">Profile</a>
+      <a class="logout-link" href="../index.html" onclick="localStorage.clear()">Logout</a>
+    </div>
+
+    <div class="main-content">
+      <div class="top-bar">
+        <h2 class="page-title">Reports</h2>
+        <div class="user-info"><span class="user-name" id="userName"></span></div>
+      </div>
+
+      <div class="content-area">
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:15px;margin-bottom:20px">
+          <div style="background:#fff;border:1px solid #ddd;border-radius:8px;padding:20px;text-align:center"><h3 style="font-size:14px;color:#666">Subjects</h3><div id="s1" style="font-size:30px;font-weight:700;color:#2563EB">-</div></div>
+          <div style="background:#fff;border:1px solid #ddd;border-radius:8px;padding:20px;text-align:center"><h3 style="font-size:14px;color:#666">Classes Covered</h3><div id="s2" style="font-size:30px;font-weight:700;color:#2563EB">-</div></div>
+          <div style="background:#fff;border:1px solid #ddd;border-radius:8px;padding:20px;text-align:center"><h3 style="font-size:14px;color:#666">Attendance Entries</h3><div id="s3" style="font-size:30px;font-weight:700;color:#2563EB">-</div></div>
+          <div style="background:#fff;border:1px solid #ddd;border-radius:8px;padding:20px;text-align:center"><h3 style="font-size:14px;color:#666">Grade Entries</h3><div id="s4" style="font-size:30px;font-weight:700;color:#2563EB">-</div></div>
+        </div>
+
+        <div class="table-container">
+          <table style="width:100%;border-collapse:collapse">
+            <thead><tr style="background:#f0f0f0"><th style="padding:10px;border:1px solid #ddd;text-align:left">Subject</th><th style="padding:10px;border:1px solid #ddd;text-align:left">Class</th><th style="padding:10px;border:1px solid #ddd;text-align:left">Assignments</th><th style="padding:10px;border:1px solid #ddd;text-align:left">Attendance Records</th><th style="padding:10px;border:1px solid #ddd;text-align:left">Grades Recorded</th></tr></thead>
+            <tbody id="tbody"><tr><td colspan="5" style="padding:20px;text-align:center">Loading...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const api = 'http://localhost:5000';
+    const user = JSON.parse(localStorage.getItem('user'));
+    if (!user || user.role !== 'faculty') location.href = '../index.html';
+    document.getElementById('userName').innerText = user.full_name || 'Faculty';
+
+    function toArray(d){ return Array.isArray(d) ? d : ((d && d.value) || []); }
+
+    async function loadData(){
+      try {
+        const [facultyD, subjectsD, assignmentsD, attendanceD, gradesD] = await Promise.all([
+          fetch(api + '/api/faculty').then(r => r.json()),
+          fetch(api + '/api/subjects').then(r => r.json()),
+          fetch(api + '/api/assignments').then(r => r.json()),
+          fetch(api + '/api/attendance').then(r => r.json()),
+          fetch(api + '/api/grades').then(r => r.json())
+        ]);
+
+        const faculty = toArray(facultyD).find(x => String(x.user_id) === String(user.id)) || null;
+        if (!faculty) {
+          document.getElementById('tbody').innerHTML = '<tr><td colspan="5" style="padding:20px;text-align:center">Faculty profile not found</td></tr>';
+          return;
+        }
+
+        const subjects = toArray(subjectsD).filter(s => String(s.faculty_id) === String(faculty.id));
+        const subjectIds = new Set(subjects.map(s => String(s.id)));
+        const assignments = toArray(assignmentsD).filter(x => x.subject_id && subjectIds.has(String(x.subject_id)));
+        const attendance = toArray(attendanceD).filter(x => x.subject_id && subjectIds.has(String(x.subject_id)));
+        const grades = toArray(gradesD).filter(x => x.subject_id && subjectIds.has(String(x.subject_id)));
+
+        document.getElementById('s1').innerText = subjects.length;
+        document.getElementById('s2').innerText = new Set(subjects.filter(s => s.class_id).map(s => String(s.class_id))).size;
+        document.getElementById('s3').innerText = attendance.length;
+        document.getElementById('s4').innerText = grades.length;
+
+        const tbody = document.getElementById('tbody');
+        if (!subjects.length) {
+          tbody.innerHTML = '<tr><td colspan="5" style="padding:20px;text-align:center">No assigned subjects found</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = subjects.map(s => {
+          const aCount = assignments.filter(a => String(a.subject_id) === String(s.id)).length;
+          const atCount = attendance.filter(a => String(a.subject_id) === String(s.id)).length;
+          const gCount = grades.filter(g => String(g.subject_id) === String(s.id)).length;
+          return `<tr><td style="padding:10px;border:1px solid #ddd">${s.subject_name || '-'} (${s.subject_code || '-'})</td><td style="padding:10px;border:1px solid #ddd">${s.class_name || '-'}${s.section ? ' - ' + s.section : ''}</td><td style="padding:10px;border:1px solid #ddd">${aCount}</td><td style="padding:10px;border:1px solid #ddd">${atCount}</td><td style="padding:10px;border:1px solid #ddd">${gCount}</td></tr>`;
+        }).join('');
+      } catch (e) {
+        document.getElementById('tbody').innerHTML = '<tr><td colspan="5" style="padding:20px;text-align:center;color:#dc2626">Unable to load reports</td></tr>';
+      }
+    }
+
+    loadData();
+  </script>
+</body>
+</html>
+

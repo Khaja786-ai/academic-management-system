@@ -1,0 +1,66 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Parent Portal</title>
+  <link rel="stylesheet" href="../style.css" />
+  <style>
+    .parent-top-note { font-size: 12px; color: #6B7280; margin-top: 4px; }
+    .page-section { margin-bottom: 24px; }
+    .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .msg { margin-top: 12px; padding: 10px 12px; border-radius: 10px; font-size: 14px; display: none; }
+    .card { background: #fff; border: 1px solid #E5E7EB; border-radius: 16px; padding: 20px; margin-bottom: 20px; }
+    .card h3 { margin: 0 0 14px; font-size: 18px; color: #1F2937; }
+  </style>
+</head>
+<body>
+  <div class="sidebar">
+    <h3>Parent Portal</h3>
+    <a href="dashboard.html">Dashboard</a>
+    <a href="attendance.html">Attendance</a>
+    <a href="grades.html">Marks</a>
+    <a href="fee-status.html">Fee Status</a>
+    <a href="timetable.html">Timetable</a>
+    <a href="exam-schedule.html">Exam Schedule</a>
+    <a href="announcements.html">Announcements</a>
+    <a href="contact-teacher.html">Contact Teacher</a>
+    <a href="payment.html">Payment</a>
+    <a href="../profile.html">Profile</a>
+    <a href="../index.html" class="logout-link" onclick="localStorage.clear()">Logout</a>
+  </div>
+  <div class="main-content">
+    <div class="top-bar">
+      <div>
+        <div class="page-title" id="pageTitle">Parent Portal</div>
+        <div class="parent-top-note">Select a linked child to view their records</div>
+      </div>
+      <div class="user-info">
+        <select id="childSelect" aria-label="Select child" style="padding:10px 12px;border:1px solid #D1D5DB;border-radius:10px;min-width:260px;background:#fff"></select>
+        <div class="user-name" id="userName">Parent</div>
+        <button class="btn btn-danger btn-sm" onclick="logout()">Logout</button>
+      </div>
+    </div>
+    <div style="padding:24px">
+      <div id="stats" class="stats-grid page-section"></div>
+      <div id="extra" class="page-section"></div>
+      <div id="listWrap" class="page-section"></div>
+      <div id="tableWrap" class="page-section"></div>
+    </div>
+  </div>
+  <script src="parent-common.js"></script>
+  <script src="parent-pages.js"></script>
+  <script>
+    document.querySelectorAll('.sidebar a').forEach((link) => {
+      if (link.getAttribute('href') === location.pathname.split('/').pop()) {
+        link.classList.add('active');
+      }
+    });
+
+    function logout() {
+      localStorage.removeItem('user');
+      window.location.href = '../index.html';
+    }
+  </script>
+</body>
+</html>
